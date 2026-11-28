@@ -22,7 +22,7 @@ _PRODUCT_DATA = {"name": "test", "price": 1.5}
 _PRODUCT_LOADED = Product(name="test", price=1.5)
 
 
-def _product_schema(name_prop: dict, price_prop: dict) -> dict:
+def _product_schema(*, name_prop: dict, price_prop: dict) -> dict:
     return {
         "$ref": "#/$defs/Product",
         "$schema": DIALECT_2020_12,
@@ -41,11 +41,11 @@ def _product_schema(name_prop: dict, price_prop: dict) -> dict:
     }
 
 
-_DEFAULT_SCHEMA = _product_schema({"type": "string"}, {"type": "number"})
+_DEFAULT_SCHEMA = _product_schema(name_prop={"type": "string"}, price_prop={"type": "number"})
 
 
-def _product_schema_with_str_def(name_prop: dict, price_prop: dict, def_name: str) -> dict:
-    schema = _product_schema(name_prop, price_prop)
+def _product_schema_with_str_def(*, name_prop: dict, price_prop: dict, def_name: str) -> dict:
+    schema = _product_schema(name_prop=name_prop, price_prop=price_prop)
     return {
         **schema,
         "$defs": {**schema["$defs"], def_name: {"type": "string"}},
@@ -74,7 +74,7 @@ def test_json_schema_explicit_empty_schema():
         tp=Product,
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
-        json_schema=_product_schema({}, {"type": "number"}),
+        json_schema=_product_schema(name_prop={}, price_prop={"type": "number"}),
     )
 
 
@@ -89,8 +89,8 @@ def test_json_schema_explicit_with_title_and_description():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema(
-            {"type": "string"},
-            {"title": "Price", "description": "Product price"},
+            name_prop={"type": "string"},
+            price_prop={"title": "Price", "description": "Product price"},
         ),
     )
 
@@ -155,8 +155,8 @@ def test_patch_merge_with_adds_description():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema(
-            {"description": "The product name", "type": "string"},
-            {"type": "number"},
+            name_prop={"description": "The product name", "type": "string"},
+            price_prop={"type": "number"},
         ),
     )
 
@@ -187,8 +187,8 @@ def test_patch_merge_with_chain_last_base_wins_over_conflicting_override():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema(
-            {"type": "string"},
-            {"type": "number"},
+            name_prop={"type": "string"},
+            price_prop={"type": "number"},
         ),
     )
 
@@ -207,8 +207,8 @@ def test_patch_replace_title():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema(
-            {"title": "CustomTitle", "type": "string"},
-            {"type": "number"},
+            name_prop={"title": "CustomTitle", "type": "string"},
+            price_prop={"type": "number"},
         ),
     )
 
@@ -233,7 +233,11 @@ def test_json_schema_not_inline_uses_ref():
         tp=Product,
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
-        json_schema=_product_schema_with_str_def({"$ref": "#/$defs/str"}, {"type": "number"}, "str"),
+        json_schema=_product_schema_with_str_def(
+            name_prop={"$ref": "#/$defs/str"},
+            price_prop={"type": "number"},
+            def_name="str",
+        ),
     )
 
 
@@ -246,7 +250,9 @@ def test_json_schema_pinned_ref():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema_with_str_def(
-            {"$ref": "#/$defs/MyString"}, {"type": "number"}, "MyString",
+            name_prop={"$ref": "#/$defs/MyString"},
+            price_prop={"type": "number"},
+            def_name="MyString",
         ),
     )
 
@@ -262,8 +268,8 @@ def test_loader_custom_json_schema_kwarg_reflected_in_schema():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema(
-            {"title": "CustomStr", "type": "string"},
-            {"type": "number"},
+            name_prop={"title": "CustomStr", "type": "string"},
+            price_prop={"type": "number"},
         ),
     )
 
@@ -280,7 +286,7 @@ def test_multiple_overrides_on_different_fields():
         data=_PRODUCT_DATA,
         loaded=_PRODUCT_LOADED,
         json_schema=_product_schema(
-            {"title": "Name"},
-            {"title": "Price"},
+            name_prop={"title": "Name"},
+            price_prop={"title": "Price"},
         ),
     )
