@@ -183,6 +183,8 @@ HAS_PY_314 = PythonVersionRequirement((3, 14))
 MAX_PY_314 = MaxPythonVersionRequirement((3, 14))
 HAS_UNION_TYPE_MERGED = HAS_PY_314
 
+HAS_PY_315 = PythonVersionRequirement((3, 15))
+
 HAS_SUPPORTED_ATTRS_PKG = DistributionVersionRequirement("attrs", "21.3.0")
 HAS_ATTRS_PKG = DistributionRequirement("attrs")
 

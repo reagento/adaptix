@@ -4,8 +4,9 @@ from enum import Enum, Flag, IntEnum, auto
 from typing import Union
 
 import pytest
-from tests_helpers import parametrize_bool, raises_exc
+from tests_helpers import parametrize_bool, raises_exc, requires
 from tests_helpers.pytest_tools import raises_exc_text
+from tests_helpers.requirements import BEFORE_PY_315
 
 from adaptix import DebugTrail, NameStyle, Retort, dumper, enum_by_name, enum_by_value, flag_by_member_names
 from adaptix._internal.morphing.load_error import (
@@ -45,10 +46,6 @@ class FlagEnum(Flag):
 class FlagEnumWithSkippedBit(Flag):
     CASE_ONE = 1
     CASE_FOUR = 4
-
-
-class FlagEnumWithNegativeValue(Flag):
-    CASE_ONE = -1
 
 
 def test_name_provider(strict_coercion, debug_trail):
@@ -234,6 +231,11 @@ def test_flag_by_exact_value_loader_with_bad_types(strict_coercion, debug_trail,
     raises_exc(TypeLoadError(int, data), lambda: loader(data))
 
 
+class FlagEnumWithNegativeValue(Flag):
+    CASE_ONE = -1
+
+
+@requires(BEFORE_PY_315)
 def test_flag_by_exact_value_loader_creation_fail(strict_coercion, debug_trail):
     retort = Retort(
         strict_coercion=strict_coercion,

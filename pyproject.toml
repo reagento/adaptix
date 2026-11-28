@@ -22,6 +22,7 @@ classifiers = [
     'Programming Language :: Python :: 3.12',
     'Programming Language :: Python :: 3.13',
     'Programming Language :: Python :: 3.14',
+    'Programming Language :: Python :: 3.15',
     'Programming Language :: Python :: Implementation :: CPython',
     'Programming Language :: Python :: Implementation :: PyPy',
     'Operating System :: OS Independent',
@@ -40,9 +41,9 @@ attrs-strict = ['attrs >= 21.3.0, <= 24.2.0']
 sqlalchemy = ['sqlalchemy >= 2.0.0']
 sqlalchemy-strict = ['sqlalchemy >= 2.0.0, <= 2.0.46']
 pydantic = ['pydantic >= 2.1.0']
-pydantic-strict = ['pydantic >= 2.1.0, <= 2.12.5']
+pydantic-strict = ['pydantic >= 2.1.0, <= 2.14.4']
 msgspec = ['msgspec >= 0.18.5']
-msgspec-strict = ['msgspec >= 0.18.5, <= 0.20.0']
+msgspec-strict = ['msgspec >= 0.18.5, <= 0.22.0']
 
 [project.urls]
 'Homepage' = 'https://github.com/reagento/adaptix'
@@ -267,20 +268,27 @@ test-extra-old = [
     "sqlalchemy==2.0.31;  python_version == '3.13'",
     "sqlalchemy==2.0.41;  python_version >  '3.14'",
 
-    "pydantic==2.1.0;     python_version <  '3.13'",
+    "pydantic==2.1.0;     python_version <= '3.12'",
     "pydantic==2.8.2;     python_version == '3.13'",
-    "pydantic==2.12.0;    python_version >  '3.13'",
+    "pydantic==2.12.0;    python_version == '3.14'",
+    "pydantic==2.14.0;    python_version >= '3.15'",
 
-    "msgspec==0.18.5;     python_version <  '3.13' and implementation_name != 'pypy'",
-    "msgspec==0.20.0;     python_version >= '3.13' and implementation_name != 'pypy'",
+    "msgspec==0.18.5;     python_version <= '3.12' and implementation_name != 'pypy'",
+    "msgspec==0.19.0;     python_version == '3.13' and implementation_name != 'pypy'",
+    "msgspec==0.20.0;     python_version == '3.14' and implementation_name != 'pypy'",
+    "msgspec==0.22.0;     python_version >= '3.15' and implementation_name != 'pypy'",
 ]
 
 test-extra-new = [
     {include-group = "test-extra-none"},
     "attrs==24.2.0",
+
     "sqlalchemy==2.0.46",
-    "pydantic==2.12.5",
-    "msgspec==0.20.0;  implementation_name != 'pypy'",
+
+    "pydantic==2.14.4;  implementation_name != 'pypy'",
+    "pydantic==2.12.5;  implementation_name == 'pypy'",
+
+    "msgspec==0.22.0;  implementation_name != 'pypy'",
 
     # for real_world_app example
     "aiosqlite==0.21.0",
@@ -301,12 +309,15 @@ bench = [
     "pyperf==2.6.1",
 
     "mashumaro==3.17",
-    "pydantic==2.12.5",
+
+    "pydantic==2.14.4;  implementation_name != 'pypy'",
+    "pydantic==2.12.5;  implementation_name == 'pypy'",
+
     "cattrs==23.1.2",
     "schematics==2.1.1",
     "dataclass-factory==2.16",
     "marshmallow==3.20.1",
-    "msgspec==0.20.0;  implementation_name != 'pypy'",
+    "msgspec==0.22.0;  implementation_name != 'pypy'",
 ]
 
 doc = [
