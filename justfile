@@ -12,10 +12,10 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
     prek install
 
 @venv-sync:
-    uv sync
+    uv sync --active
 
 @venv-sync-upgrade:
-    uv sync --upgrade
+    uv sync --active --upgrade
 
 # run all linters
 @lint:
