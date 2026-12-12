@@ -189,11 +189,12 @@ class UnionProvider(LoaderProvider, DumperProvider, JSONSchemaProvider):
         if all(dumper == as_is_stub for dumper in dumpers):
             return as_is_stub
 
-        if (not_none_dumper := self._parse_single_optional_dumper(norm, dumpers)) is not None:
+        cases = tuple(norm.args[loc_stack.last.generic_pos] for loc_stack in loc_stacks)
+        if (not_none_dumper := self._parse_single_optional_dumper(cases, dumpers)) is not None:
             return self._produce_single_optional_dumper(not_none_dumper)
 
         types_with_forbidden_origins = [
-            case.source for case in norm.args
+            case.source for case in cases
             if not self._is_allowed_origin(strip_tags(case).origin)
         ]
         if types_with_forbidden_origins:
@@ -233,9 +234,9 @@ class UnionProvider(LoaderProvider, DumperProvider, JSONSchemaProvider):
             return NoneType
         return strip_tags(norm).origin
 
-    def _parse_single_optional_dumper(self, norm: BaseNormType, dumpers: Iterable[Dumper]) -> Dumper | None:
+    def _parse_single_optional_dumper(self, cases: Iterable[BaseNormType], dumpers: Iterable[Dumper]) -> Dumper | None:
         try:
-            [(first_norm, first_dumper), (second_norm, second_dumper)] = zip(norm.args, dumpers, strict=True)
+            [(first_norm, first_dumper), (second_norm, second_dumper)] = zip(cases, dumpers, strict=True)
         except ValueError:
             return None
         if first_norm.origin is None and first_dumper == as_is_stub:

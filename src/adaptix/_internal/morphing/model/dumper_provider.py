@@ -6,7 +6,7 @@ from ...code_tools.compiler import BasicClosureCompiler, ClosureCompiler
 from ...code_tools.name_sanitizer import BuiltinNameSanitizer, NameSanitizer
 from ...common import Dumper
 from ...definitions import DebugTrail, Direction
-from ...model_tools.definitions import DefaultFactory, DefaultValue, OutputField, OutputShape
+from ...model_tools.definitions import OutputField, OutputShape
 from ...provider.essential import CannotProvide, Mediator
 from ...provider.fields import output_field_to_loc
 from ...provider.located_request import LocatedRequest
@@ -23,6 +23,7 @@ from .basic_gen import (
     compile_closure_with_globals_capturing,
     fetch_code_gen_hook,
     get_extra_targets_at_crown,
+    get_json_schema_default,
     get_optional_fields_at_list_crown,
     get_wild_extra_targets,
 )
@@ -111,11 +112,8 @@ class ModelDumperProvider(DumperProvider, JSONSchemaProvider):
         request: JSONSchemaRequest,
         field: OutputField,
     ) -> Omittable[JSONValue]:
-        if isinstance(field.default, DefaultValue):
-            default_value = field.default.value
-        elif isinstance(field.default, DefaultFactory):
-            default_value = field.default.factory()
-        else:
+        default_value = get_json_schema_default(field.default)
+        if default_value is Omitted():
             return Omitted()
 
         dumper = mediator.mandatory_provide(

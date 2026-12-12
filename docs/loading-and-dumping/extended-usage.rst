@@ -89,7 +89,13 @@ But ``None`` value is forbidden for fields without ``None`` type:
    :lines: 38-44
 
 
-Also, you can create own sentinel types via :func:`.as_sentinel`.
+On Python 3.15 and later, |adaptix| automatically recognizes every instance of the builtin ``sentinel``.
+For example, declare ``MISSING = sentinel("MISSING")`` and use ``title: str | None | MISSING = MISSING``
+in a dataclass. Loading an absent ``title`` keeps the default, while an explicit null loads as ``None``.
+With ``name_mapping(omit_default=True)``, dumping omits the field when its value is ``MISSING``.
+The field’s JSON Schema lists only the types with an external representation and omits the sentinel default.
+
+You can also register custom sentinel types via :func:`.as_sentinel`.
 
 .. dropdown:: Custom sentinel type
 

@@ -1,11 +1,12 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 import pytest
-from tests_helpers import with_trail
+from tests_helpers import requires, with_trail
 from tests_helpers.morphing import JSONSchemaOptItem, assert_load_error, assert_morphing, json_schema_error
 
 from adaptix import DebugTrail, Retort, loader as loader_recipe
+from adaptix._internal.feature_requirement import HAS_PY_315
 from adaptix._internal.morphing.json_schema.schema_model import JSONSchemaType
 from adaptix.load_error import AggregateLoadError, TypeLoadError
 from adaptix.struct_trail import get_trail
@@ -128,3 +129,14 @@ def test_int_child():
 
     retort = Retort(recipe=[loader_recipe(CustomInt, CustomInt)])
     assert retort.load({}, Model).field1 is default
+
+
+@requires(HAS_PY_315)
+def test_typed_dict_extra_items():
+    class Model(TypedDict, extra_items=int):
+        value: str
+
+    retort = Retort()
+    data = {"value": "abc", "extra": 1}
+    assert retort.load(data, Model) == {"value": "abc"}
+    assert retort.dump(data, Model) == {"value": "abc"}

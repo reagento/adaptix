@@ -117,7 +117,9 @@ Also, some compound types can be coerced if corresponding inner types are coerci
 - source and destination types are models (conversion like top-level models)
 - source and destination types are ``Optional``
 - source and destination types are one of the builtin iterable
-- source and destination types are ``dict``
+- source and destination types are ``dict``, ``Mapping``, ``MutableMapping``, or (on Python 3.15 and later) ``frozendict``.
+  Conversion between ``dict[K, V]`` and ``frozendict[K, V]`` works in both directions without a recipe.
+  If the key or value types differ, their usual coercion rules apply.
 
 
 You can define your own coercion rule.

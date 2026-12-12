@@ -1,3 +1,4 @@
+import builtins
 from abc import ABC
 from collections import deque
 from collections.abc import (
@@ -20,7 +21,7 @@ from uuid import UUID
 
 from ...common import Dumper, Loader, TypeHint, VarTuple
 from ...definitions import DebugTrail
-from ...feature_requirement import HAS_BYTE_STRING
+from ...feature_requirement import HAS_BYTE_STRING, HAS_PY_315
 from ...provider.essential import Provider, Request
 from ...provider.loc_stack_filtering import LocStack, P, VarTupleLSC
 from ...provider.location import TypeHintLoc
@@ -75,6 +76,7 @@ from ..name_layout.name_mapping import SkipPrivateFieldsNameMappingProvider
 from ..name_layout.provider import BuiltinNameLayoutProvider
 from ..provider_template import ABCProxy, ToVarTupleProxy
 from ..request_cls import DebugTrailRequest, DumperRequest, LoaderRequest, StrictCoercionRequest
+from ..sentinel_provider import SentinelInstanceLSC
 from ..union_provider import UnionProvider
 from .provider import (
     as_is_dumper,
@@ -103,6 +105,7 @@ class FilledRetort(OperatingRetort, ABC):
         as_is_loader(object),
         as_is_dumper(object),
         as_sentinel(Omitted),
+        *([as_sentinel(SentinelInstanceLSC())] if HAS_PY_315 else []),
 
         IsoFormatProvider(datetime),
         IsoFormatProvider(date),
@@ -161,6 +164,7 @@ class FilledRetort(OperatingRetort, ABC):
         LiteralProvider(),
         UnionProvider(),
         DictProvider(),
+        *([DictProvider(builtins.frozendict)] if HAS_PY_315 else []),  # type: ignore[attr-defined]
         DefaultDictProvider(),
         RegexPatternProvider(),
         SelfTypeProvider(),

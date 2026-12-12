@@ -1,9 +1,10 @@
+import builtins
 import types
 import typing
 from typing import Annotated, Any, ForwardRef, Generic, NewType, Protocol, TypedDict, TypeVar, Union
 
 from ..common import TypeHint, VarTuple
-from ..feature_requirement import HAS_PY_312, HAS_PY_313, HAS_PY_314
+from ..feature_requirement import HAS_PY_312, HAS_PY_313, HAS_PY_314, HAS_PY_315
 from .constants import BUILTIN_ORIGIN_TO_TYPEVARS
 from .fundamentals import get_generic_args, get_type_vars, strip_alias
 
@@ -14,6 +15,10 @@ def is_subclass_soft(cls, classinfo) -> bool:
         return issubclass(cls, classinfo)
     except TypeError:
         return False
+
+
+def is_builtin_sentinel(value: object) -> bool:
+    return bool(HAS_PY_315) and isinstance(value, builtins.sentinel)  # type: ignore[attr-defined]
 
 
 _NEW_TYPE_CLS = type(NewType("", None))

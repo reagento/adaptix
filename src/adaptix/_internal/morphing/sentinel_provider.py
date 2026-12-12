@@ -1,14 +1,21 @@
 from typing import NoReturn
 
 from ..common import Dumper, Loader
-from ..provider.essential import CannotProvide, Mediator
-from ..provider.loc_stack_filtering import LocStack
+from ..provider.essential import CannotProvide, DirectMediator, Mediator
+from ..provider.loc_stack_filtering import LastLocChecker, LocStack
 from ..provider.located_request import LocatedRequest
+from ..provider.location import TypeHintLoc
 from ..provider.methods_provider import method_handler
+from ..type_tools.basic_utils import is_builtin_sentinel
 from .json_schema.definitions import JSONSchema
 from .json_schema.request_cls import JSONSchemaRequest
 from .provider_template import MorphingProvider
 from .request_cls import DumperRequest, LoaderRequest
+
+
+class SentinelInstanceLSC(LastLocChecker):
+    def _check_location(self, mediator: DirectMediator, loc: TypeHintLoc) -> bool:
+        return is_builtin_sentinel(loc.type)
 
 
 class IsSentinelRequest(LocatedRequest[bool]):

@@ -41,7 +41,7 @@ from ..feature_requirement import (
     HAS_TYPED_DICT_REQUIRED,
     HAS_UNPACK,
 )
-from .basic_utils import create_union, eval_forward_ref, is_new_type, is_subclass_soft, strip_alias
+from .basic_utils import create_union, eval_forward_ref, is_builtin_sentinel, is_new_type, is_subclass_soft, strip_alias
 from .fundamentals import get_generic_args
 from .implicit_params import ImplicitParamsGetter
 
@@ -852,6 +852,7 @@ class TypeNormalizer:
         if not (
             params
             or isinstance(origin, type)
+            or is_builtin_sentinel(origin)
             or origin in self.ALLOWED_ZERO_PARAMS_ORIGINS
         ):
             raise ValueError(f"Cannot normalize value {tp!r}")

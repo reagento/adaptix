@@ -5,12 +5,12 @@ from ...code_tools.compiler import BasicClosureCompiler, ClosureCompiler
 from ...code_tools.name_sanitizer import BuiltinNameSanitizer, NameSanitizer
 from ...common import Loader
 from ...definitions import DebugTrail, Direction
-from ...model_tools.definitions import DefaultFactory, DefaultValue, InputField, InputShape
+from ...model_tools.definitions import InputField, InputShape
 from ...provider.essential import CannotProvide, Mediator
 from ...provider.fields import input_field_to_loc
 from ...provider.located_request import LocatedRequest
 from ...provider.shape_provider import InputShapeRequest, provide_generic_resolved_shape
-from ...utils import AlwaysEqualHashWrapper, Omittable, Omitted, OrderedMappingHashWrapper
+from ...utils import AlwaysEqualHashWrapper, Omitted, OrderedMappingHashWrapper
 from ..json_schema.definitions import JSONSchema
 from ..json_schema.request_cls import JSONSchemaRequest
 from ..json_schema.schema_model import JSONValue
@@ -23,6 +23,7 @@ from .basic_gen import (
     compile_closure_with_globals_capturing,
     fetch_code_gen_hook,
     get_extra_targets_at_crown,
+    get_json_schema_default,
     get_optional_fields_at_list_crown,
     get_skipped_fields,
     get_wild_extra_targets,
@@ -123,24 +124,6 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
             field_name_to_json_schema_of_default=field_name_to_json_schema_of_default,
         )
 
-    def _dump_field_default(
-        self,
-        mediator: Mediator,
-        request: JSONSchemaRequest,
-        field: InputField,
-    ) -> Omittable[JSONValue]:
-        if isinstance(field.default, DefaultValue):
-            default_value = field.default.value
-        elif isinstance(field.default, DefaultFactory):
-            default_value = field.default.factory()
-        else:
-            return Omitted()
-
-        dumper = mediator.mandatory_provide(
-            DumperRequest(loc_stack=request.loc_stack.append_with(input_field_to_loc(field))),
-        )
-        return dumper(default_value)
-
     def _fetch_field_json_schemas(
         self,
         mediator: Mediator,
@@ -164,14 +147,9 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
     ) -> Mapping[str, JSONValue]:
         fields_and_defaults: list[tuple[InputField, Any]] = []
         for field in shape.fields:
-            if isinstance(field.default, DefaultValue):
-                fields_and_defaults.append(
-                    (field, field.default.value),
-                )
-            if isinstance(field.default, DefaultFactory):
-                fields_and_defaults.append(
-                    (field, field.default.factory()),
-                )
+            default = get_json_schema_default(field.default)
+            if default is not Omitted():
+                fields_and_defaults.append((field, default))
 
         dumpers = mediator.mandatory_provide_by_iterable(
             [

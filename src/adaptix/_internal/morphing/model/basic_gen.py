@@ -7,11 +7,13 @@ from typing import Any, TypeVar
 from ...code_tools.code_builder import CodeBuilder
 from ...code_tools.compiler import ClosureCompiler
 from ...code_tools.utils import get_literal_expr
-from ...model_tools.definitions import InputField, OutputField
+from ...model_tools.definitions import Default, DefaultFactory, DefaultValue, InputField, OutputField
 from ...provider.essential import CannotProvide, Mediator
 from ...provider.loc_stack_filtering import LocStack
 from ...provider.located_request import LocatedRequest
 from ...provider.methods_provider import MethodsProvider, method_handler
+from ...type_tools.basic_utils import is_builtin_sentinel
+from ...utils import Omitted
 from .crown_definitions import (
     BaseCrown,
     BaseDictCrown,
@@ -30,6 +32,16 @@ from .crown_definitions import (
     InpNoneCrown,
     OutExtraMove,
 )
+
+
+def get_json_schema_default(default: Default) -> Any:
+    if isinstance(default, DefaultValue):
+        value = default.value
+    elif isinstance(default, DefaultFactory):
+        value = default.factory()
+    else:
+        return Omitted()
+    return Omitted() if is_builtin_sentinel(value) else value
 
 
 @dataclass

@@ -8,6 +8,7 @@ from ..compat import CompatExceptionGroup
 from ..definitions import DebugTrail
 from ..morphing.provider_template import DumperProvider, LoaderProvider
 from ..provider.essential import Mediator
+from ..provider.loc_stack_filtering import ExactOriginLSC
 from ..provider.located_request import LocatedRequest, for_predicate
 from ..provider.location import GenericParamLoc
 from ..struct_trail import ItemKey, append_trail, render_trail_as_note
@@ -19,8 +20,11 @@ from .utils import try_normalize_type
 CollectionsMapping = collections.abc.Mapping
 
 
-@for_predicate(dict)
 class DictProvider(LoaderProvider, DumperProvider):
+    def __init__(self, mapping_type: type = dict):
+        self._mapping_type = mapping_type
+        self._loc_stack_checker = ExactOriginLSC(mapping_type)
+
     def _extract_key_value(self, request: LocatedRequest) -> tuple[BaseNormType, BaseNormType]:
         norm = try_normalize_type(request.last_loc.type)
         return norm.args
@@ -30,7 +34,7 @@ class DictProvider(LoaderProvider, DumperProvider):
 
         key_loader = mediator.mandatory_provide(
             request.append_loc(GenericParamLoc(type=key.source, generic_pos=0)),
-            lambda x: "Cannot create loader for dict. Loader for key cannot be created",
+            lambda x: f"Cannot create loader for {self._mapping_type.__name__}. Loader for key cannot be created",
         )
         value_loader = mediator.mandatory_provide(
             request.append_loc(
@@ -39,7 +43,7 @@ class DictProvider(LoaderProvider, DumperProvider):
                     generic_pos=1,
                 ),
             ),
-            lambda x: "Cannot create loader for dict. Loader for value cannot be created",
+            lambda x: f"Cannot create loader for {self._mapping_type.__name__}. Loader for value cannot be created",
         )
         debug_trail = mediator.mandatory_provide(
             DebugTrailRequest(loc_stack=request.loc_stack),
@@ -53,12 +57,17 @@ class DictProvider(LoaderProvider, DumperProvider):
 
     def _make_loader(self, key_loader: Loader, value_loader: Loader, debug_trail: DebugTrail):
         if debug_trail == DebugTrail.DISABLE:
-            return self._get_loader_dt_disable(key_loader, value_loader)
-        if debug_trail == DebugTrail.FIRST:
-            return self._get_loader_dt_first(key_loader, value_loader)
-        if debug_trail == DebugTrail.ALL:
-            return self._get_loader_dt_all(key_loader, value_loader)
-        raise ValueError
+            loader = self._get_loader_dt_disable(key_loader, value_loader)
+        elif debug_trail == DebugTrail.FIRST:
+            loader = self._get_loader_dt_first(key_loader, value_loader)
+        elif debug_trail == DebugTrail.ALL:
+            loader = self._get_loader_dt_all(key_loader, value_loader)
+        else:
+            raise ValueError
+
+        if self._mapping_type is dict:
+            return loader
+        return lambda data: self._mapping_type(loader(data))
 
     def _get_loader_dt_disable(self, key_loader: Loader, value_loader: Loader):
         def dict_loader(data):
@@ -135,11 +144,11 @@ class DictProvider(LoaderProvider, DumperProvider):
             if errors:
                 if has_unexpected_error:
                     raise CompatExceptionGroup(
-                        f"while loading {dict}",
+                        f"while loading {self._mapping_type}",
                         [render_trail_as_note(e) for e in errors],
                     )
                 raise AggregateLoadError(
-                    f"while loading {dict}",
+                    f"while loading {self._mapping_type}",
                     [render_trail_as_note(e) for e in errors],
                 )
             return result
@@ -151,11 +160,11 @@ class DictProvider(LoaderProvider, DumperProvider):
 
         key_dumper = mediator.mandatory_provide(
             request.append_loc(GenericParamLoc(type=key.source, generic_pos=0)),
-            lambda x: "Cannot create dumper for dict. Dumper for key cannot be created",
+            lambda x: f"Cannot create dumper for {self._mapping_type.__name__}. Dumper for key cannot be created",
         )
         value_dumper = mediator.mandatory_provide(
             request.append_loc(GenericParamLoc(type=value.source, generic_pos=1)),
-            lambda x: "Cannot create dumper for dict. Dumper for value cannot be created",
+            lambda x: f"Cannot create dumper for {self._mapping_type.__name__}. Dumper for value cannot be created",
         )
         debug_trail = mediator.mandatory_provide(
             DebugTrailRequest(loc_stack=request.loc_stack),
@@ -237,7 +246,7 @@ class DictProvider(LoaderProvider, DumperProvider):
 
             if errors:
                 raise CompatExceptionGroup(
-                    f"while dumping {dict}",
+                    f"while dumping {self._mapping_type}",
                     [render_trail_as_note(e) for e in errors],
                 )
             return result
