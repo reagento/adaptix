@@ -162,12 +162,6 @@ This also applies to user-defined providers.
 
 You can override providers only for ``NewType`` if you pass ``MyNewModel`` directly as a predicate.
 
-TypeForm
-''''''''
-
-On Python 3.15 and later, type normalization preserves ``typing.TypeForm[T]``
-and normalizes its argument ``T``. A bare ``TypeForm`` is equivalent to ``TypeForm[Any]``.
-
 Metadata types
 ''''''''''''''''''
 

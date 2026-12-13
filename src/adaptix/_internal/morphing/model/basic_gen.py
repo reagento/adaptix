@@ -12,8 +12,8 @@ from ...provider.essential import CannotProvide, Mediator
 from ...provider.loc_stack_filtering import LocStack
 from ...provider.located_request import LocatedRequest
 from ...provider.methods_provider import MethodsProvider, method_handler
-from ...type_tools.basic_utils import is_builtin_sentinel
 from ...utils import Omitted
+from ..sentinel_provider import is_sentinel_default
 from .crown_definitions import (
     BaseCrown,
     BaseDictCrown,
@@ -34,14 +34,14 @@ from .crown_definitions import (
 )
 
 
-def get_json_schema_default(default: Default) -> Any:
+def get_json_schema_default(mediator: Mediator, loc_stack: LocStack, default: Default) -> Any:
     if isinstance(default, DefaultValue):
         value = default.value
     elif isinstance(default, DefaultFactory):
         value = default.factory()
     else:
         return Omitted()
-    return Omitted() if is_builtin_sentinel(value) else value
+    return Omitted() if is_sentinel_default(mediator, loc_stack, value) else value
 
 
 @dataclass

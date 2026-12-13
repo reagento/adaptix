@@ -1,4 +1,3 @@
-import builtins
 import collections.abc
 from abc import ABC, abstractmethod
 from collections import deque
@@ -268,7 +267,7 @@ class DictCoercerProvider(NormTypeCoercerProvider):
         collections.abc.MutableMapping: dict,
     }
     if HAS_PY_315:
-        MAPPING_FACTORIES[builtins.frozendict] = builtins.frozendict  # type: ignore[attr-defined]
+        MAPPING_FACTORIES[frozendict] = frozendict
 
     def _provide_coercer_norm_types(
         self,

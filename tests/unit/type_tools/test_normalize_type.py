@@ -94,6 +94,14 @@ def test_literal_string():
 
 
 @requires(HAS_PY_315)
+def test_sentinel_instances():
+    first = sentinel("MISSING")
+    second = sentinel("MISSING")
+    assert_normalize(first, first, [])
+    assert normalize_type(first) != normalize_type(second)
+
+
+@requires(HAS_PY_315)
 def test_type_form():
     assert_normalize(typing.TypeForm, typing.TypeForm, [nt_zero(Any)])
     assert normalize_type(typing.TypeForm) == normalize_type(typing.TypeForm[Any])

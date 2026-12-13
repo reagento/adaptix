@@ -1,10 +1,9 @@
-import builtins
 import types
 import typing
 from typing import Annotated, Any, ForwardRef, Generic, NewType, Protocol, TypedDict, TypeVar, Union
 
 from ..common import TypeHint, VarTuple
-from ..feature_requirement import HAS_PY_312, HAS_PY_313, HAS_PY_314, HAS_PY_315
+from ..feature_requirement import HAS_PY_312, HAS_PY_313, HAS_PY_314
 from .constants import BUILTIN_ORIGIN_TO_TYPEVARS
 from .fundamentals import get_generic_args, get_type_vars, strip_alias
 
@@ -15,10 +14,6 @@ def is_subclass_soft(cls, classinfo) -> bool:
         return issubclass(cls, classinfo)
     except TypeError:
         return False
-
-
-def is_builtin_sentinel(value: object) -> bool:
-    return bool(HAS_PY_315) and isinstance(value, builtins.sentinel)  # type: ignore[attr-defined]
 
 
 _NEW_TYPE_CLS = type(NewType("", None))
@@ -69,7 +64,7 @@ if HAS_PY_312:
             bool(get_type_vars(tp))
             and (
                 is_subclass_soft(strip_alias(tp), Generic)
-                or isinstance(tp, typing.TypeAliasType)  # type: ignore[attr-defined]
+                or isinstance(tp, typing.TypeAliasType)
             )
         )
 else:
@@ -130,10 +125,10 @@ def get_type_vars_of_parametrized(tp: TypeHint) -> VarTuple[TypeVar]:
 
 if HAS_PY_314:
     def eval_forward_ref(namespace: dict[str, Any], forward_ref: ForwardRef):
-        return forward_ref.evaluate(globals=namespace)  # type: ignore[attr-defined]
+        return forward_ref.evaluate(globals=namespace)
 elif HAS_PY_313:
     def eval_forward_ref(namespace: dict[str, Any], forward_ref: ForwardRef):
-        return forward_ref._evaluate(namespace, None, (), recursive_guard=frozenset())  # type: ignore[misc, arg-type]
+        return forward_ref._evaluate(namespace, None, (), recursive_guard=frozenset())
 else:
     def eval_forward_ref(namespace: dict[str, Any], forward_ref: ForwardRef):
         return forward_ref._evaluate(namespace, None, recursive_guard=frozenset())

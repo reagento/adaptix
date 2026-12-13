@@ -34,6 +34,7 @@ from ..common import TypeHint, VarTuple
 from ..feature_requirement import (
     HAS_PY_311,
     HAS_PY_313,
+    HAS_PY_315,
     HAS_SELF_TYPE,
     HAS_TV_DEFAULT,
     HAS_TV_SYNTAX,
@@ -41,7 +42,7 @@ from ..feature_requirement import (
     HAS_TYPED_DICT_REQUIRED,
     HAS_UNPACK,
 )
-from .basic_utils import create_union, eval_forward_ref, is_builtin_sentinel, is_new_type, is_subclass_soft, strip_alias
+from .basic_utils import create_union, eval_forward_ref, is_new_type, is_subclass_soft, strip_alias
 from .fundamentals import get_generic_args
 from .implicit_params import ImplicitParamsGetter
 
@@ -571,7 +572,7 @@ class TypeNormalizer:
     if HAS_TYPED_DICT_REQUIRED:
         MUST_SUBSCRIBED_ORIGINS.extend([typing.Required, typing.NotRequired])
     if HAS_PY_313:
-        MUST_SUBSCRIBED_ORIGINS.extend([typing.ReadOnly, typing.TypeIs])  # type: ignore[attr-defined]
+        MUST_SUBSCRIBED_ORIGINS.extend([typing.ReadOnly, typing.TypeIs])
 
     @_aspect_storage.add
     def _check_bad_input(self, tp, origin, args):
@@ -663,6 +664,12 @@ class TypeNormalizer:
                 (self.normalize(origin.type),),
                 source=tp,
             )
+
+    @_aspect_storage.add(condition=HAS_PY_315)
+    def _norm_sentinel(self, tp, origin, args):
+        # PEP 661 permits the singleton itself to appear in an annotation.
+        if isinstance(tp, sentinel):
+            return _NormType(tp, (), source=tp)
 
     @_aspect_storage.add
     def _norm_new_type(self, tp, origin, args):
@@ -852,7 +859,6 @@ class TypeNormalizer:
         if not (
             params
             or isinstance(origin, type)
-            or is_builtin_sentinel(origin)
             or origin in self.ALLOWED_ZERO_PARAMS_ORIGINS
         ):
             raise ValueError(f"Cannot normalize value {tp!r}")

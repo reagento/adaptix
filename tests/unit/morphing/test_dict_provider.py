@@ -1,4 +1,3 @@
-import builtins
 import collections.abc
 from collections import defaultdict
 from typing import DefaultDict, List
@@ -37,7 +36,7 @@ class MyMapping:
         return getattr(self.dct, item)
 
 
-@pytest.fixture(params=[dict, *([builtins.frozendict] if HAS_PY_315 else [])])
+@pytest.fixture(params=[dict, *([frozendict] if HAS_PY_315 else [])])
 def mapping_type(request):
     return request.param
 
@@ -231,12 +230,12 @@ def test_defaultdict_dumping(retort, debug_trail):
 def test_frozendict_round_trip(debug_trail):
     retort = Retort(debug_trail=debug_trail)
     for hint, expected in (
-        (builtins.frozendict, {"YQ==": "Yg=="}),
-        (builtins.frozendict[bytes, bytes], {b"a": b"b"}),
+        (frozendict, {"YQ==": "Yg=="}),
+        (frozendict[bytes, bytes], {b"a": b"b"}),
     ):
         data = {"YQ==": "Yg=="}
         loaded = retort.load(data, hint)
-        assert type(loaded) is builtins.frozendict
+        assert type(loaded) is frozendict
         assert loaded == expected
         dumped = retort.dump(loaded, hint)
         assert type(dumped) is dict

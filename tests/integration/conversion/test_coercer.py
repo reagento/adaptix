@@ -1,4 +1,3 @@
-import builtins
 from datetime import datetime, timezone
 from typing import Annotated, Any, Dict, Iterable, List, Mapping, MutableMapping, Optional, Set, Tuple, Union
 
@@ -463,17 +462,17 @@ def test_dict_with_model_and_ctx(model_spec):
 @requires(HAS_PY_315)
 def test_dict_to_frozendict_and_back():
     data = {"a": [1]}
-    frozen = get_converter(dict, builtins.frozendict)(data)
-    assert type(frozen) is builtins.frozendict
+    frozen = get_converter(dict, frozendict)(data)
+    assert type(frozen) is frozendict
     assert frozen == data
-    mutable = get_converter(builtins.frozendict, dict)(frozen)
+    mutable = get_converter(frozendict, dict)(frozen)
     assert type(mutable) is dict
     assert mutable == data
 
 
 @requires(HAS_PY_315)
 def test_frozendict_key_and_value_conversion():
-    frozen = builtins.frozendict
+    frozen = frozendict
     recipe = [coercer(str, int, func=int)]
     for src, dst, result_type in (
         (Mapping, frozen, frozen),

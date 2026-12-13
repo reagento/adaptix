@@ -147,7 +147,8 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
     ) -> Mapping[str, JSONValue]:
         fields_and_defaults: list[tuple[InputField, Any]] = []
         for field in shape.fields:
-            default = get_json_schema_default(field.default)
+            loc_stack = request.loc_stack.append_with(input_field_to_loc(field))
+            default = get_json_schema_default(mediator, loc_stack, field.default)
             if default is not Omitted():
                 fields_and_defaults.append((field, default))
 

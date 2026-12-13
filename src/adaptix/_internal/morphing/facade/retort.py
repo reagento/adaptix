@@ -1,4 +1,3 @@
-import builtins
 from abc import ABC
 from collections import deque
 from collections.abc import (
@@ -93,6 +92,10 @@ from .provider import (
 if HAS_BYTE_STRING:
     from collections.abc import ByteString  # noqa: PYI057
 
+    _byte_string_provider: Provider = ABCProxy(ByteString, bytes)
+else:
+    _byte_string_provider = ConcatProvider()
+
 
 class FilledRetort(OperatingRetort, ABC):
     """A retort contains builtin providers"""
@@ -144,7 +147,7 @@ class FilledRetort(OperatingRetort, ABC):
         *chain.from_iterable(
             (
                 loader(tp, tp),
-                dumper(tp, tp.__fspath__),  # type: ignore[attr-defined]
+                dumper(tp, tp.__fspath__),
             )
             for tp in [
                 PurePath, Path,
@@ -164,7 +167,7 @@ class FilledRetort(OperatingRetort, ABC):
         LiteralProvider(),
         UnionProvider(),
         DictProvider(),
-        *([DictProvider(builtins.frozendict)] if HAS_PY_315 else []),  # type: ignore[attr-defined]
+        *([DictProvider(frozendict)] if HAS_PY_315 else []),
         DefaultDictProvider(),
         RegexPatternProvider(),
         SelfTypeProvider(),
@@ -173,9 +176,7 @@ class FilledRetort(OperatingRetort, ABC):
         ABCProxy(Mapping, dict),
         ABCProxy(MutableMapping, dict),
 
-        (
-            ABCProxy(ByteString, bytes) if HAS_BYTE_STRING else ConcatProvider()
-        ),
+        _byte_string_provider,
 
         ToVarTupleProxy(Iterable),
         ToVarTupleProxy(Reversible),

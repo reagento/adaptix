@@ -112,13 +112,12 @@ class ModelDumperProvider(DumperProvider, JSONSchemaProvider):
         request: JSONSchemaRequest,
         field: OutputField,
     ) -> Omittable[JSONValue]:
-        default_value = get_json_schema_default(field.default)
+        loc_stack = request.loc_stack.append_with(output_field_to_loc(field))
+        default_value = get_json_schema_default(mediator, loc_stack, field.default)
         if default_value is Omitted():
             return Omitted()
 
-        dumper = mediator.mandatory_provide(
-            DumperRequest(loc_stack=request.loc_stack.append_with(output_field_to_loc(field))),
-        )
+        dumper = mediator.mandatory_provide(DumperRequest(loc_stack=loc_stack))
         return dumper(default_value)
 
     def _dump_placeholder(self, data: Any) -> JSONValue:
