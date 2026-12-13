@@ -262,11 +262,12 @@ class NormTV(_BaseNormTypeVarLike):
 
         if var.__covariant__:
             self._variance = Variance.COVARIANT
-        if var.__contravariant__:
+        elif var.__contravariant__:
             self._variance = Variance.CONTRAVARIANT
-        if getattr(var, "__infer_variance__", False):
+        elif getattr(var, "__infer_variance__", False):
             self._variance = Variance.INFERRED
-        self._variance = Variance.INVARIANT
+        else:
+            self._variance = Variance.INVARIANT
         self._default = default
 
     @property
