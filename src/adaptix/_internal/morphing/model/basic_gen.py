@@ -34,6 +34,10 @@ from .crown_definitions import (
 )
 
 
+class NoDefaultValue(Exception):
+    pass
+
+
 def get_json_schema_default(mediator: Mediator, loc_stack: LocStack, default: Default) -> Any:
     if isinstance(default, DefaultValue):
         value = default.value

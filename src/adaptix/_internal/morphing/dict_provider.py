@@ -20,8 +20,8 @@ from .utils import try_normalize_type
 CollectionsMapping = collections.abc.Mapping
 
 
-class DictProvider(LoaderProvider, DumperProvider):
-    def __init__(self, mapping_type: type = dict):
+class DictLikeProvider(LoaderProvider, DumperProvider):
+    def __init__(self, mapping_type: type):
         self._mapping_type = mapping_type
         self._loc_stack_checker = ExactOriginLSC(mapping_type)
 
@@ -256,7 +256,7 @@ class DictProvider(LoaderProvider, DumperProvider):
 
 @for_predicate(defaultdict)
 class DefaultDictProvider(LoaderProvider, DumperProvider):
-    _DICT_PROVIDER = DictProvider()
+    _DICT_PROVIDER = DictLikeProvider(dict)
 
     def __init__(self, default_factory: Callable | None = None):
         self.default_factory = default_factory

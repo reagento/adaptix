@@ -1,3 +1,4 @@
+import collections
 from abc import ABC
 from collections import deque
 from collections.abc import (
@@ -54,7 +55,7 @@ from ..concrete_provider import (
     SelfTypeProvider,
 )
 from ..constant_length_tuple_provider import ConstantLengthTupleProvider
-from ..dict_provider import DefaultDictProvider, DictProvider
+from ..dict_provider import DefaultDictProvider, DictLikeProvider
 from ..generic_provider import (
     ForwardRefEvaluatingProvider,
     LiteralProvider,
@@ -89,13 +90,6 @@ from .provider import (
     name_mapping,
 )
 
-if HAS_BYTE_STRING:
-    from collections.abc import ByteString  # noqa: PYI057
-
-    _byte_string_provider: Provider = ABCProxy(ByteString, bytes)
-else:
-    _byte_string_provider = ConcatProvider()
-
 
 class FilledRetort(OperatingRetort, ABC):
     """A retort contains builtin providers"""
@@ -108,7 +102,7 @@ class FilledRetort(OperatingRetort, ABC):
         as_is_loader(object),
         as_is_dumper(object),
         as_sentinel(Omitted),
-        *([as_sentinel(SentinelInstanceLSC())] if HAS_PY_315 else []),
+        as_sentinel(SentinelInstanceLSC()) if HAS_PY_315 else ConcatProvider(),
 
         IsoFormatProvider(datetime),
         IsoFormatProvider(date),
@@ -166,9 +160,11 @@ class FilledRetort(OperatingRetort, ABC):
 
         LiteralProvider(),
         UnionProvider(),
-        DictProvider(),
-        *([DictProvider(frozendict)] if HAS_PY_315 else []),
+
+        DictLikeProvider(dict),
+        DictLikeProvider(frozendict) if HAS_PY_315 else ConcatProvider(),
         DefaultDictProvider(),
+
         RegexPatternProvider(),
         SelfTypeProvider(),
         LiteralStringProvider(),
@@ -176,7 +172,7 @@ class FilledRetort(OperatingRetort, ABC):
         ABCProxy(Mapping, dict),
         ABCProxy(MutableMapping, dict),
 
-        _byte_string_provider,
+        ABCProxy(collections.abc.ByteString, bytes) if HAS_BYTE_STRING else ConcatProvider(),  # type: ignore[attr-defined]  # noqa: PYI057
 
         ToVarTupleProxy(Iterable),
         ToVarTupleProxy(Reversible),
