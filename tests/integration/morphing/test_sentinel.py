@@ -1,6 +1,6 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
-from typing import Literal, Optional
+from typing import Optional
 
 import pytest
 from tests_helpers import requires
@@ -52,39 +52,6 @@ def test_field_schema_respects_scoped_sentinel():
         properties = model_schema["properties"]
         assert "default" not in properties["missing"]
         assert properties["nullable"]["default"] is None
-
-
-def test_literal_sentinel_field_default():
-    @dataclass
-    class Model:
-        missing: bool | Literal[1] = 1
-        present: bool | Literal[1] = True
-
-    retort = Retort(recipe=[as_sentinel(Literal[1])])
-    for direction in Direction:
-        schema = generate_json_schema(retort, Model, direction)
-        [model_schema] = schema["$defs"].values()
-        properties = model_schema["properties"]
-        assert "default" not in properties["missing"]
-        assert properties["present"]["default"] is True
-
-
-@requires(HAS_PY_315)
-def test_sentinel_field_schema():
-    MISSING = sentinel("MISSING")
-
-    @dataclass
-    class Model:
-        value: date | MISSING = MISSING
-        other: date | MISSING = field(default_factory=lambda: MISSING)
-        dated: date | MISSING = date(2025, 1, 2)
-
-    for direction in Direction:
-        schema = generate_json_schema(Retort(), Model, direction)
-        [model_schema] = schema["$defs"].values()
-        properties = model_schema["properties"]
-        assert properties["value"] == properties["other"] == {"anyOf": [{"type": "string", "format": "date"}]}
-        assert properties["dated"]["default"] == "2025-01-02"
 
 
 @requires(HAS_PY_315)

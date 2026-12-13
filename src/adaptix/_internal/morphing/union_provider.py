@@ -293,9 +293,13 @@ class UnionProvider(LoaderProvider, DumperProvider, JSONSchemaProvider):
             norm=norm,
             target="json schema",
         )
+        filtered_loc_stacks = [
+            loc_stack for loc_stack in loc_stacks
+            if not check_is_sentinel(mediator, loc_stack)
+        ]
         json_schemas = mediator.mandatory_provide_by_iterable(
             [
-                request.with_loc_stack(loc_stack) for loc_stack in loc_stacks
+                request.with_loc_stack(loc_stack) for loc_stack in filtered_loc_stacks
             ],
             lambda: "Cannot create json schema for union. Dumpers for some union cases cannot be created",
         )

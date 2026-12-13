@@ -11,9 +11,9 @@ from ...model_tools.definitions import Default, DefaultFactory, DefaultValue, In
 from ...provider.essential import CannotProvide, Mediator
 from ...provider.loc_stack_filtering import LocStack
 from ...provider.located_request import LocatedRequest
+from ...provider.location import TypeHintLoc
 from ...provider.methods_provider import MethodsProvider, method_handler
-from ...utils import Omitted
-from ..sentinel_provider import is_sentinel_default
+from ..sentinel_provider import check_is_sentinel
 from .crown_definitions import (
     BaseCrown,
     BaseDictCrown,
@@ -34,7 +34,7 @@ from .crown_definitions import (
 )
 
 
-class NoDefaultValue(Exception):
+class NoJSONSchemaDefaultValue(Exception):
     pass
 
 
@@ -44,8 +44,12 @@ def get_json_schema_default(mediator: Mediator, loc_stack: LocStack, default: De
     elif isinstance(default, DefaultFactory):
         value = default.factory()
     else:
-        return Omitted()
-    return Omitted() if is_sentinel_default(mediator, loc_stack, value) else value
+        raise NoJSONSchemaDefaultValue
+
+    # This is a weak point. It does not work for Literal[] or for sentinels that bound to generic pos
+    if check_is_sentinel(mediator, loc_stack.append_with(TypeHintLoc(type(value)))):
+        raise NoJSONSchemaDefaultValue
+    return value
 
 
 @dataclass

@@ -10,7 +10,7 @@ from ...provider.essential import CannotProvide, Mediator
 from ...provider.fields import input_field_to_loc
 from ...provider.located_request import LocatedRequest
 from ...provider.shape_provider import InputShapeRequest, provide_generic_resolved_shape
-from ...utils import AlwaysEqualHashWrapper, Omitted, OrderedMappingHashWrapper
+from ...utils import AlwaysEqualHashWrapper, OrderedMappingHashWrapper
 from ..json_schema.definitions import JSONSchema
 from ..json_schema.request_cls import JSONSchemaRequest
 from ..json_schema.schema_model import JSONValue
@@ -20,6 +20,7 @@ from ..request_cls import DebugTrailRequest, DumperRequest, LoaderRequest, Stric
 from .basic_gen import (
     CodeGenHook,
     ModelLoaderGen,
+    NoJSONSchemaDefaultValue,
     compile_closure_with_globals_capturing,
     fetch_code_gen_hook,
     get_extra_targets_at_crown,
@@ -148,8 +149,11 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
         fields_and_defaults: list[tuple[InputField, Any]] = []
         for field in shape.fields:
             loc_stack = request.loc_stack.append_with(input_field_to_loc(field))
-            default = get_json_schema_default(mediator, loc_stack, field.default)
-            if default is not Omitted():
+            try:
+                default = get_json_schema_default(mediator, loc_stack, field.default)
+            except NoJSONSchemaDefaultValue:
+                pass
+            else:
                 fields_and_defaults.append((field, default))
 
         dumpers = mediator.mandatory_provide_by_iterable(

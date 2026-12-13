@@ -20,6 +20,7 @@ from ..request_cls import DebugTrailRequest, DumperRequest
 from .basic_gen import (
     CodeGenHook,
     ModelDumperGen,
+    NoJSONSchemaDefaultValue,
     compile_closure_with_globals_capturing,
     fetch_code_gen_hook,
     get_extra_targets_at_crown,
@@ -113,12 +114,13 @@ class ModelDumperProvider(DumperProvider, JSONSchemaProvider):
         field: OutputField,
     ) -> Omittable[JSONValue]:
         loc_stack = request.loc_stack.append_with(output_field_to_loc(field))
-        default_value = get_json_schema_default(mediator, loc_stack, field.default)
-        if default_value is Omitted():
+        try:
+            default = get_json_schema_default(mediator, loc_stack, field.default)
+        except NoJSONSchemaDefaultValue:
             return Omitted()
 
         dumper = mediator.mandatory_provide(DumperRequest(loc_stack=loc_stack))
-        return dumper(default_value)
+        return dumper(default)
 
     def _dump_placeholder(self, data: Any) -> JSONValue:
         if isinstance(data, Mapping):
