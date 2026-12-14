@@ -1,4 +1,5 @@
 import linecache
+import weakref
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Callable
@@ -43,6 +44,15 @@ class ConcurrentCounter:
 
 
 _counter = ConcurrentCounter()
+_active_linecache_refs: set[weakref.ref[Any]] = set()
+
+
+def _register_linecache_eviction(target: Any, unique_filename: str) -> None:
+    def _evict(ref: weakref.ref[Any]) -> None:
+        _active_linecache_refs.discard(ref)
+        linecache.cache.pop(unique_filename, None)
+
+    _active_linecache_refs.add(weakref.ref(target, _evict))
 
 
 class BasicClosureCompiler(ClosureCompiler):
@@ -60,13 +70,15 @@ class BasicClosureCompiler(ClosureCompiler):
 
         local_namespace: dict[str, Any] = {}
         exec(code_obj, namespace, local_namespace)  # noqa: S102
+        closure = local_namespace["_closure_maker"]()
         linecache.cache[unique_filename] = (
             len(source),
             None,
             source.splitlines(keepends=True),
             unique_filename,
         )
-        return local_namespace["_closure_maker"]()
+        _register_linecache_eviction(closure, unique_filename)
+        return closure
 
     def _get_unique_id(self, base_id: str) -> str:
         idx = _counter.generate_idx(base_id)
