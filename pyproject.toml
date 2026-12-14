@@ -342,7 +342,7 @@ doc = [
 
     "docutils-stubs==0.0.22",
 
-    "gitpython==3.1.44",
+    "gitpython==3.2.1",
     "plotly==6.1.1",
 ]
 
