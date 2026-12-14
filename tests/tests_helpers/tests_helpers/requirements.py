@@ -2,7 +2,7 @@ from functools import reduce
 
 import pytest
 
-from adaptix._internal.feature_requirement import HAS_PY_314, DistributionVersionRequirement, Requirement
+from adaptix._internal.feature_requirement import HAS_PY_314, HAS_PY_315, DistributionVersionRequirement, Requirement
 
 
 def requires(requirement: Requirement):
@@ -56,3 +56,4 @@ class NotRequirement(Requirement):
 
 ATTRS_WITH_ALIAS = DistributionVersionRequirement("attrs", "22.2.0")
 BEFORE_PY_314 = NotRequirement(HAS_PY_314)
+BEFORE_PY_315 = NotRequirement(HAS_PY_315)

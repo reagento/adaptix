@@ -34,6 +34,7 @@ from ..common import TypeHint, VarTuple
 from ..feature_requirement import (
     HAS_PY_311,
     HAS_PY_313,
+    HAS_PY_315,
     HAS_SELF_TYPE,
     HAS_TV_DEFAULT,
     HAS_TV_SYNTAX,
@@ -262,11 +263,12 @@ class NormTV(_BaseNormTypeVarLike):
 
         if var.__covariant__:
             self._variance = Variance.COVARIANT
-        if var.__contravariant__:
+        elif var.__contravariant__:
             self._variance = Variance.CONTRAVARIANT
-        if getattr(var, "__infer_variance__", False):
+        elif getattr(var, "__infer_variance__", False):
             self._variance = Variance.INFERRED
-        self._variance = Variance.INVARIANT
+        else:
+            self._variance = Variance.INVARIANT
         self._default = default
 
     @property
@@ -446,7 +448,7 @@ def _dedup(inp: Iterable[T]) -> Iterable[T]:
 
 
 def _create_norm_literal(args: Iterable):
-    dedup_args = tuple(_dedup(args))
+    dedup_args = tuple(arg for _, arg in _dedup(_type_and_value_iter(args)))
     return _LiteralNormType(
         dedup_args,
         source=Literal[dedup_args],
@@ -571,7 +573,7 @@ class TypeNormalizer:
     if HAS_TYPED_DICT_REQUIRED:
         MUST_SUBSCRIBED_ORIGINS.extend([typing.Required, typing.NotRequired])
     if HAS_PY_313:
-        MUST_SUBSCRIBED_ORIGINS.extend([typing.ReadOnly, typing.TypeIs])  # type: ignore[attr-defined]
+        MUST_SUBSCRIBED_ORIGINS.extend([typing.ReadOnly, typing.TypeIs])
 
     @_aspect_storage.add
     def _check_bad_input(self, tp, origin, args):
@@ -663,6 +665,12 @@ class TypeNormalizer:
                 (self.normalize(origin.type),),
                 source=tp,
             )
+
+    @_aspect_storage.add(condition=HAS_PY_315)
+    def _norm_sentinel(self, tp, origin, args):
+        # PEP 661 permits the singleton itself to appear in an annotation.
+        if isinstance(tp, sentinel):
+            return _NormType(tp, (), source=tp)
 
     @_aspect_storage.add
     def _norm_new_type(self, tp, origin, args):

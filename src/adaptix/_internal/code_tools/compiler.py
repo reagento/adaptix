@@ -1,4 +1,5 @@
 import linecache
+import weakref
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Callable
@@ -28,21 +29,36 @@ class ClosureCompiler(ABC):
         """
 
 
-class ConcurrentCounter:
-    __slots__ = ("_lock", "_name_to_idx")
+class LineCacheRegister:
+    __slots__ = ("_active_linecache_refs", "_lock", "_name_to_idx")
 
     def __init__(self) -> None:
         self._lock = Lock()
         self._name_to_idx: dict[str, int] = defaultdict(lambda: 0)
+        self._active_linecache_refs: set[weakref.ref[Any]] = set()
 
-    def generate_idx(self, name: str) -> int:
+    def generate_unique_idx(self, name: str) -> int:
         with self._lock:
             idx = self._name_to_idx[name]
             self._name_to_idx[name] += 1
             return idx
 
+    def register(self, unique_filename: str, source: str, anchor: Any) -> None:
+        linecache.cache[unique_filename] = (
+            len(source),
+            None,
+            source.splitlines(keepends=True),
+            unique_filename,
+        )
 
-_counter = ConcurrentCounter()
+        def evict(ref: weakref.ref[Any]) -> None:
+            self._active_linecache_refs.discard(ref)
+            linecache.cache.pop(unique_filename, None)
+
+        self._active_linecache_refs.add(weakref.ref(anchor, evict))
+
+
+line_cache_register = LineCacheRegister()
 
 
 class BasicClosureCompiler(ClosureCompiler):
@@ -60,16 +76,12 @@ class BasicClosureCompiler(ClosureCompiler):
 
         local_namespace: dict[str, Any] = {}
         exec(code_obj, namespace, local_namespace)  # noqa: S102
-        linecache.cache[unique_filename] = (
-            len(source),
-            None,
-            source.splitlines(keepends=True),
-            unique_filename,
-        )
-        return local_namespace["_closure_maker"]()
+        closure = local_namespace["_closure_maker"]()
+        line_cache_register.register(unique_filename=unique_filename, source=source, anchor=closure)
+        return closure
 
     def _get_unique_id(self, base_id: str) -> str:
-        idx = _counter.generate_idx(base_id)
+        idx = line_cache_register.generate_unique_idx(base_id)
         if idx == 0:
             return base_id
         return f"{base_id} {idx}"

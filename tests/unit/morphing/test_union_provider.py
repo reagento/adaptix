@@ -6,7 +6,7 @@ import pytest
 from tests_helpers import raises_exc
 from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import DebugTrail, Omitted, Retort, dumper, loader
+from adaptix import DebugTrail, Omitted, Retort, as_sentinel, dumper, loader
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix._internal.feature_requirement import HAS_UNION_TYPE_MERGED
 from adaptix._internal.morphing.load_error import BadVariantLoadError, LoadError, TypeLoadError, UnionLoadError
@@ -283,7 +283,7 @@ def test_sentinel_single_optional(strict_coercion, debug_trail):
     assert loader_(None) is None
     assert loader_("b") == "b"
 
-    dumper_ = retort.get_loader(
+    dumper_ = retort.get_dumper(
        Union[str, None, Omitted],
     )
     assert dumper_("a") == "a"
@@ -302,7 +302,7 @@ def test_sentinel_union(strict_coercion, debug_trail):
     assert loader_("a") == "a"
     assert loader_(10) == 10
 
-    dumper_ = retort.get_loader(
+    dumper_ = retort.get_dumper(
        Union[str, int, None, Omitted],
     )
     assert dumper_("a") == "a"
@@ -314,7 +314,25 @@ def test_sentinel_as_is_dumping(strict_coercion, debug_trail):
         strict_coercion=strict_coercion,
         debug_trail=debug_trail,
     )
-    dumper_ = retort.get_loader(
+    dumper_ = retort.get_dumper(
        Union[str, Omitted],
     )
     assert dumper_("a") == "a"
+
+
+def test_optional_dumper_after_filtering_sentinel():
+    callback = Callable[[int], str]
+    retort = Retort(recipe=[dumper(callback, lambda func: func(42))])
+    dump = retort.get_dumper(Union[callback, None, Omitted])
+
+    assert dump(str) == "42"
+    assert dump(None) is None
+
+
+def test_union_dumper_skips_validation_of_sentinel_case():
+    callback = Callable[[int], str]
+    retort = Retort(recipe=[as_sentinel(callback)])
+    dump = retort.get_dumper(Union[callback, Decimal, str])
+
+    assert dump(Decimal("1.5")) == "1.5"
+    assert dump("value") == "value"

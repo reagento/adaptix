@@ -7,8 +7,10 @@ from annotated_types import Ge, Gt
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field
 from pydantic.fields import AliasChoices, AliasPath, ModelPrivateAttr
 from pydantic_core import PydanticUndefined
-from tests_helpers import parametrize_bool, raises_exc
+from tests_helpers import cond_list, parametrize_bool, raises_exc
+from tests_helpers.requirements import NotRequirement
 
+from adaptix._internal.feature_requirement import DistributionVersionRequirement
 from adaptix._internal.model_tools.definitions import (
     ClarifiedIntrospectionError,
     DefaultFactory,
@@ -216,6 +218,17 @@ def test_private_attrs():
         _f: list = PrivateAttr(default_factory=list)
         _g = PrivateAttr(default_factory=list)
 
+    d_field = OutputField(
+        id="_d",
+        type=int,
+        default=DefaultValue(value=1),
+        metadata={},
+        original=ModelPrivateAttr(default=1),
+        accessor=create_attr_accessor(attr_name="_d", is_required=True),
+    )
+    # I do not know when pydantic stops to keep original order of field
+    is_new_pydantic = DistributionVersionRequirement("pydantic", "2.14.0")
+
     assert get_pydantic_shape(MyModel) == Shape(
         input=InputShape(
             fields=(
@@ -251,14 +264,7 @@ def test_private_attrs():
                     original=ModelPrivateAttr(),
                     accessor=create_attr_accessor(attr_name="_c", is_required=True),
                 ),
-                OutputField(
-                    id="_d",
-                    type=int,
-                    default=DefaultValue(value=1),
-                    metadata={},
-                    original=ModelPrivateAttr(default=1),
-                    accessor=create_attr_accessor(attr_name="_d", is_required=True),
-                ),
+                *cond_list(NotRequirement(is_new_pydantic), lambda: [d_field]),
                 OutputField(
                     id="_e",
                     type=int,
@@ -283,6 +289,7 @@ def test_private_attrs():
                     original=ModelPrivateAttr(default_factory=list),
                     accessor=create_attr_accessor(attr_name="_g", is_required=True),
                 ),
+                *cond_list(is_new_pydantic, lambda: [d_field]),
                 OutputField(
                     id="_b",
                     type=int,

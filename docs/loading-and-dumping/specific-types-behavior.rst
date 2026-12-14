@@ -246,11 +246,15 @@ For type ``Iterable[int]`` retort will use ``tuple``.
 Tuples with unpacking variable-length tuple like ``tuple[str, *tuple[int, ...]]`` are not supported yet.
 This doesn't applies for tuples like ``tuple[str, int]`` (constant length tuples).
 
-Dict and Mapping
-'''''''''''''''''''''
+.. _dict-and-mapping:
 
-Loader accepts any ``Mapping`` and makes ``dict`` instances.
-Dumper also constructs dict with converted keys and values.
+dict, frozendict and Mapping
+''''''''''''''''''''''''''''
+
+The loader accepts any mapping and converts each key and value according to the type arguments.
+For ``dict[K, V]`` and ``Mapping[K, V]`` it returns a ``dict``.
+For ``frozendict[K, V]`` (Python 3.15 and later) it returns a ``frozendict``.
+In all three cases the dumper writes the converted keys and values to a plain ``dict``.
 
 DefaultDict
 '''''''''''''''''''''

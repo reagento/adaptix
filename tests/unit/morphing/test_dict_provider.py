@@ -1,12 +1,13 @@
 import collections.abc
 from collections import defaultdict
-from typing import DefaultDict, Dict, List
+from typing import DefaultDict, List
 
 import pytest
-from tests_helpers import raises_exc, with_trail
+from tests_helpers import raises_exc, requires, with_trail
 
 from adaptix import DebugTrail, Retort, default_dict, dumper, loader
 from adaptix._internal.compat import CompatExceptionGroup
+from adaptix._internal.feature_requirement import HAS_PY_315
 from adaptix._internal.morphing.load_error import AggregateLoadError
 from adaptix._internal.struct_trail import ItemKey
 from adaptix.load_error import TypeLoadError
@@ -35,15 +36,22 @@ class MyMapping:
         return getattr(self.dct, item)
 
 
-def test_loading(retort, strict_coercion, debug_trail):
+@pytest.fixture(params=[dict, *([frozendict] if HAS_PY_315 else [])])
+def mapping_type(request):
+    return request.param
+
+
+def test_loading(retort, mapping_type, strict_coercion, debug_trail):
     loader_ = retort.replace(
         strict_coercion=strict_coercion,
         debug_trail=debug_trail,
     ).get_loader(
-        Dict[str, str],
+        mapping_type[str, str],
     )
 
-    assert loader_({"a": "b", "c": "d"}) == {"a": "b", "c": "d"}
+    result = loader_({"a": "b", "c": "d"})
+    assert type(result) is mapping_type
+    assert result == {"a": "b", "c": "d"}
     assert loader_(MyMapping({"a": "b", "c": "d"})) == {"a": "b", "c": "d"}
 
     raises_exc(
@@ -78,14 +86,14 @@ def test_loading(retort, strict_coercion, debug_trail):
         elif debug_trail == DebugTrail.ALL:
             raises_exc(
                 AggregateLoadError(
-                    "while loading <class 'dict'>",
+                    f"while loading {mapping_type}",
                     [with_trail(TypeLoadError(str, 0), ["c"])],
                 ),
                 lambda: loader_({"a": "b", "c": 0}),
             )
             raises_exc(
                 AggregateLoadError(
-                    "while loading <class 'dict'>",
+                    f"while loading {mapping_type}",
                     [with_trail(TypeLoadError(str, 0), [ItemKey(0)])],
                 ),
                 lambda: loader_({"a": "b", 0: "d"}),
@@ -98,7 +106,7 @@ def bad_string_loader(data):
     raise TypeError  # must raise LoadError instance (TypeLoadError)
 
 
-def test_loader_unexpected_error(retort, strict_coercion, debug_trail):
+def test_loader_unexpected_error(retort, mapping_type, strict_coercion, debug_trail):
     loader_ = retort.replace(
         strict_coercion=strict_coercion,
         debug_trail=debug_trail,
@@ -107,7 +115,7 @@ def test_loader_unexpected_error(retort, strict_coercion, debug_trail):
             loader(str, bad_string_loader),
         ],
     ).get_loader(
-        Dict[str, str],
+        mapping_type[str, str],
     )
 
     if debug_trail == DebugTrail.DISABLE:
@@ -131,28 +139,30 @@ def test_loader_unexpected_error(retort, strict_coercion, debug_trail):
     elif debug_trail == DebugTrail.ALL:
         raises_exc(
             CompatExceptionGroup(
-                "while loading <class 'dict'>",
+                f"while loading {mapping_type}",
                 [with_trail(TypeError(), ["c"])],
             ),
             lambda: loader_({"a": "b", "c": 0}),
         )
         raises_exc(
             CompatExceptionGroup(
-                "while loading <class 'dict'>",
+                f"while loading {mapping_type}",
                 [with_trail(TypeError(), [ItemKey(0)])],
             ),
             lambda: loader_({"a": "b", 0: "d"}),
         )
 
 
-def test_dumping(retort, debug_trail):
+def test_dumping(retort, mapping_type, debug_trail):
     dumper_ = retort.replace(
         debug_trail=debug_trail,
     ).get_dumper(
-        Dict[str, str],
+        mapping_type[str, str],
     )
 
-    assert dumper_({"a": "b", "c": "d"}) == {"a": "b", "c": "d"}
+    result = dumper_(mapping_type({"a": "b", "c": "d"}))
+    assert type(result) is dict
+    assert result == {"a": "b", "c": "d"}
 
     if debug_trail == DebugTrail.FIRST:
         raises_exc(
@@ -166,14 +176,14 @@ def test_dumping(retort, debug_trail):
     elif debug_trail == DebugTrail.ALL:
         raises_exc(
             CompatExceptionGroup(
-                "while dumping <class 'dict'>",
+                f"while dumping {mapping_type}",
                 [with_trail(TypeError(), ["c"])],
             ),
             lambda: dumper_({"a": "b", "c": 0}),
         )
         raises_exc(
             CompatExceptionGroup(
-                "while dumping <class 'dict'>",
+                f"while dumping {mapping_type}",
                 [with_trail(TypeError(), [ItemKey(0)])],
             ),
             lambda: dumper_({"a": "b", 0: "d"}),
@@ -214,3 +224,19 @@ def test_defaultdict_dumping(retort, debug_trail):
     )
 
     assert dumper_(defaultdict(None, {"a": "b", "c": "d"})) == {"a": "b", "c": "d"}
+
+
+@requires(HAS_PY_315)
+def test_frozendict_round_trip(debug_trail):
+    retort = Retort(debug_trail=debug_trail)
+    for hint, expected in (
+        (frozendict, {"YQ==": "Yg=="}),
+        (frozendict[bytes, bytes], {b"a": b"b"}),
+    ):
+        data = {"YQ==": "Yg=="}
+        loaded = retort.load(data, hint)
+        assert type(loaded) is frozendict
+        assert loaded == expected
+        dumped = retort.dump(loaded, hint)
+        assert type(dumped) is dict
+        assert dumped == data

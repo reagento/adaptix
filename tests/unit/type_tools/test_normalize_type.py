@@ -15,7 +15,6 @@ from typing import (
     DefaultDict,
     Dict,
     Final,
-    ForwardRef,
     FrozenSet,
     Generic,
     List,
@@ -44,8 +43,8 @@ from tests_helpers import cond_list, full_match, requires
 
 from adaptix._internal.feature_requirement import (
     HAS_PY_311,
-    HAS_PY_312,
     HAS_PY_313,
+    HAS_PY_315,
     HAS_TV_DEFAULT,
     HAS_TV_TUPLE,
     HAS_TYPED_DICT_REQUIRED,
@@ -92,6 +91,21 @@ def test_never():
 @requires(HAS_PY_311)
 def test_literal_string():
     assert_strict_equal(normalize_type(typing.LiteralString), nt_zero(typing.LiteralString))
+
+
+@requires(HAS_PY_315)
+def test_sentinel_instances():
+    first = sentinel("MISSING")
+    second = sentinel("MISSING")
+    assert_normalize(first, first, [])
+    assert normalize_type(first) != normalize_type(second)
+
+
+@requires(HAS_PY_315)
+def test_type_form():
+    assert_normalize(typing.TypeForm, typing.TypeForm, [nt_zero(Any)])
+    assert normalize_type(typing.TypeForm) == normalize_type(typing.TypeForm[Any])
+    assert_normalize(typing.TypeForm[list[int] | None], typing.TypeForm, [normalize_type(list[int] | None)])
 
 
 @pytest.mark.parametrize(
@@ -360,6 +374,28 @@ def test_literal(make_union):
             nt_zero(int),
             n_lit("a", "b"),
         ],
+    )
+
+    assert_normalize(
+        make_union[Literal["a"], Literal["a", "b"]],
+        Literal, ["a", "b"],
+    )
+
+    assert_normalize(
+        make_union[Literal[0], Literal[False]],
+        Literal, [0, False],
+    )
+
+    assert_strict_equal(
+        normalize_type(Literal[1, True, None]),
+        make_norm_type(
+            Union,
+            (
+                nt_zero(None, source=Literal[None]),
+                make_norm_type(Literal, (1, True), source=Literal[1, True]),
+            ),
+            source=Literal[1, True, None],
+        ),
     )
 
     assert make_norm_type(Literal, (0, 1), source=...) != make_norm_type(Literal, (False, True), source=...)
@@ -784,13 +820,11 @@ P_FR3 = ParamSpec("P_FR3", bound=List["MyForwardClass"])  # type: ignore[misc]
 
 
 def test_forward_ref_at_type_var_limit():
-    constraint_source = str if HAS_PY_312 else ForwardRef
-
     assert_norm_tv(
         T_FR1,
         NormTV(
             T_FR1,
-            limit=Bound(nt_zero(int, source=ForwardRef("int"))),
+            limit=Bound(nt_zero(int, source=T_FR1.__bound__)),
             source=T_FR1,
             default=None,
         ),
@@ -799,7 +833,7 @@ def test_forward_ref_at_type_var_limit():
         T_FR2,
         NormTV(
             T_FR2,
-            limit=Bound(nt_zero(MyForwardClass, source=ForwardRef("MyForwardClass"))),
+            limit=Bound(nt_zero(MyForwardClass, source=T_FR2.__bound__)),
             source=T_FR2,
             default=None,
         ),
@@ -811,8 +845,8 @@ def test_forward_ref_at_type_var_limit():
             limit=Bound(
                 make_norm_type(
                     list,
-                    (nt_zero(MyForwardClass, source=ForwardRef("MyForwardClass")),),
-                    source=List[ForwardRef("MyForwardClass")],
+                    (nt_zero(MyForwardClass, source=T_FR3.__bound__.__args__[0]),),
+                    source=P_FR3.__bound__,
                 ),
             ),
             source=T_FR3,
@@ -825,8 +859,8 @@ def test_forward_ref_at_type_var_limit():
             T_FR4,
             limit=Constraints(
                 (
-                    make_norm_type(MyForwardClass, (), source=constraint_source("MyForwardClass")),
-                    make_norm_type(MyAnotherForwardClass, (), source=constraint_source("MyAnotherForwardClass")),
+                    make_norm_type(MyForwardClass, (), source=T_FR4.__constraints__[0]),
+                    make_norm_type(MyAnotherForwardClass, (), source=T_FR4.__constraints__[1]),
                 ),
             ),
             source=T_FR4,
@@ -834,11 +868,12 @@ def test_forward_ref_at_type_var_limit():
         ),
     )
 
+    # ParamSpec keeps a string bound as is or wraps it into ForwardRef depending on the Python version
     assert_norm_tv(
         P_FR1,
         NormParamSpec(
             P_FR1,
-            limit=Bound(nt_zero(int, source=ForwardRef("int"))),
+            limit=Bound(nt_zero(int, source=P_FR1.__bound__)),
             source=P_FR1,
             default=None,
         ),
@@ -847,7 +882,7 @@ def test_forward_ref_at_type_var_limit():
         P_FR2,
         NormParamSpec(
             P_FR2,
-            limit=Bound(nt_zero(MyForwardClass, source=ForwardRef("MyForwardClass"))),
+            limit=Bound(nt_zero(MyForwardClass, source=P_FR2.__bound__)),
             source=P_FR2,
             default=None,
         ),
@@ -859,8 +894,8 @@ def test_forward_ref_at_type_var_limit():
             limit=Bound(
                 make_norm_type(
                     list,
-                    (nt_zero(MyForwardClass, source=ForwardRef("MyForwardClass")),),
-                    source=List[ForwardRef("MyForwardClass")],
+                    (nt_zero(MyForwardClass, source=T_FR3.__bound__.__args__[0]),),
+                    source=P_FR3.__bound__,
                 ),
             ),
             source=P_FR3,

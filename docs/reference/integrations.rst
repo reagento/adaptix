@@ -42,6 +42,9 @@ dataclass
 TypedDict
 ^^^^^^^^^^^
 
+- |Adaptix| ignores the ``extra_items`` parameter of ``TypedDict``.
+  As with other models, :paramref:`.name_mapping.extra_in` and :paramref:`.name_mapping.extra_out`
+  control how extra keys are handled. By default, loading and dumping skip undeclared keys.
 - Due to the way Python works with annotations, there is a `bug <https://github.com/python/cpython/issues/97727>`__,
   when field annotation of ``TypedDict`` is stringified or ``from __future__ import annotations`` is placed
   in file ``Required`` and ``NotRequired`` specifiers is ignored

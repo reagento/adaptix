@@ -7,11 +7,13 @@ from typing import Any, TypeVar
 from ...code_tools.code_builder import CodeBuilder
 from ...code_tools.compiler import ClosureCompiler
 from ...code_tools.utils import get_literal_expr
-from ...model_tools.definitions import InputField, OutputField
+from ...model_tools.definitions import Default, DefaultFactory, DefaultValue, InputField, OutputField
 from ...provider.essential import CannotProvide, Mediator
 from ...provider.loc_stack_filtering import LocStack
 from ...provider.located_request import LocatedRequest
+from ...provider.location import TypeHintLoc
 from ...provider.methods_provider import MethodsProvider, method_handler
+from ..sentinel_provider import check_is_sentinel
 from .crown_definitions import (
     BaseCrown,
     BaseDictCrown,
@@ -30,6 +32,24 @@ from .crown_definitions import (
     InpNoneCrown,
     OutExtraMove,
 )
+
+
+class NoJSONSchemaDefaultValue(Exception):
+    pass
+
+
+def get_json_schema_default(mediator: Mediator, loc_stack: LocStack, default: Default) -> Any:
+    if isinstance(default, DefaultValue):
+        value = default.value
+    elif isinstance(default, DefaultFactory):
+        value = default.factory()
+    else:
+        raise NoJSONSchemaDefaultValue
+
+    # This is a weak point. It does not work for Literal[] or for sentinels that bound to generic pos
+    if check_is_sentinel(mediator, loc_stack.append_with(TypeHintLoc(type(value)))):
+        raise NoJSONSchemaDefaultValue
+    return value
 
 
 @dataclass
