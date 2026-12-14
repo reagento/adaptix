@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any, ForwardRef, Union, final
 
 from ..common import Coercer, OneArgCoercer, TypeHint
+from ..feature_requirement import HAS_PY_315
 from ..morphing.utils import try_normalize_type
 from ..provider.essential import CannotProvide, Mediator
 from ..provider.loc_stack_filtering import LocStackChecker
@@ -260,6 +261,14 @@ class IterableCoercerProvider(NormTypeCoercerProvider):
 
 
 class DictCoercerProvider(NormTypeCoercerProvider):
+    MAPPING_FACTORIES: dict[type, type] = {
+        dict: dict,
+        collections.abc.Mapping: dict,
+        collections.abc.MutableMapping: dict,
+    }
+    if HAS_PY_315:
+        MAPPING_FACTORIES[frozendict] = frozendict
+
     def _provide_coercer_norm_types(
         self,
         mediator: Mediator,
@@ -267,19 +276,21 @@ class DictCoercerProvider(NormTypeCoercerProvider):
         norm_src: BaseNormType,
         norm_dst: BaseNormType,
     ) -> Coercer:
-        src_key_tp, src_value_tp = self._parse_source(norm_src)
-        dst_key_tp, dst_value_tp = self._parse_destination(norm_dst)
+        if norm_src.origin not in self.MAPPING_FACTORIES or norm_dst.origin not in self.MAPPING_FACTORIES:
+            raise CannotProvide
+        src_key, src_value = norm_src.args
+        dst_key, dst_value = norm_dst.args
         key_coercer = mediator.mandatory_provide(
             request.append_loc(
-                src_loc=GenericParamLoc(type=src_key_tp, generic_pos=0),
-                dst_loc=GenericParamLoc(type=dst_key_tp, generic_pos=0),
+                src_loc=GenericParamLoc(type=src_key.source, generic_pos=0),
+                dst_loc=GenericParamLoc(type=dst_key.source, generic_pos=0),
             ),
             lambda x: "Cannot create coercer for dicts. Coercer for key cannot be created",
         )
         value_coercer = mediator.mandatory_provide(
             request.append_loc(
-                src_loc=GenericParamLoc(type=src_value_tp, generic_pos=1),
-                dst_loc=GenericParamLoc(type=dst_value_tp, generic_pos=1),
+                src_loc=GenericParamLoc(type=src_value.source, generic_pos=1),
+                dst_loc=GenericParamLoc(type=dst_value.source, generic_pos=1),
             ),
             lambda x: "Cannot create coercer for dicts. Coercer for value cannot be created",
         )
@@ -287,14 +298,7 @@ class DictCoercerProvider(NormTypeCoercerProvider):
         def dict_coercer(data, ctx):
             return {key_coercer(key, ctx): value_coercer(value, ctx) for key, value in data.items()}
 
-        return dict_coercer
-
-    def _parse_source(self, norm: BaseNormType) -> tuple[TypeHint, TypeHint]:
-        if norm.origin in (dict, collections.abc.Mapping, collections.abc.MutableMapping):
-            return norm.args[0].source, norm.args[1].source
-        raise CannotProvide
-
-    def _parse_destination(self, norm: BaseNormType) -> tuple[TypeHint, TypeHint]:
-        if norm.origin in (dict, collections.abc.Mapping, collections.abc.MutableMapping):
-            return norm.args[0].source, norm.args[1].source
-        raise CannotProvide
+        factory = self.MAPPING_FACTORIES[norm_dst.origin]
+        if factory is dict:
+            return dict_coercer
+        return lambda data, ctx: factory(dict_coercer(data, ctx))

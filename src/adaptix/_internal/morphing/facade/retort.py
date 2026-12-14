@@ -1,3 +1,4 @@
+import collections
 from abc import ABC
 from collections import deque
 from collections.abc import (
@@ -20,7 +21,7 @@ from uuid import UUID
 
 from ...common import Dumper, Loader, TypeHint, VarTuple
 from ...definitions import DebugTrail
-from ...feature_requirement import HAS_BYTE_STRING
+from ...feature_requirement import HAS_BYTE_STRING, HAS_PY_315
 from ...provider.essential import Provider, Request
 from ...provider.loc_stack_filtering import LocStack, P, VarTupleLSC
 from ...provider.location import TypeHintLoc
@@ -54,7 +55,7 @@ from ..concrete_provider import (
     SelfTypeProvider,
 )
 from ..constant_length_tuple_provider import ConstantLengthTupleProvider
-from ..dict_provider import DefaultDictProvider, DictProvider
+from ..dict_provider import DefaultDictProvider, DictLikeProvider
 from ..generic_provider import (
     ForwardRefEvaluatingProvider,
     LiteralProvider,
@@ -75,6 +76,7 @@ from ..name_layout.name_mapping import SkipPrivateFieldsNameMappingProvider
 from ..name_layout.provider import BuiltinNameLayoutProvider
 from ..provider_template import ABCProxy, ToVarTupleProxy
 from ..request_cls import DebugTrailRequest, DumperRequest, LoaderRequest, StrictCoercionRequest
+from ..sentinel_provider import SentinelInstanceLSC
 from ..union_provider import UnionProvider
 from .provider import (
     as_is_dumper,
@@ -88,9 +90,6 @@ from .provider import (
     name_mapping,
 )
 
-if HAS_BYTE_STRING:
-    from collections.abc import ByteString  # noqa: PYI057
-
 
 class FilledRetort(OperatingRetort, ABC):
     """A retort contains builtin providers"""
@@ -103,6 +102,7 @@ class FilledRetort(OperatingRetort, ABC):
         as_is_loader(object),
         as_is_dumper(object),
         as_sentinel(Omitted),
+        as_sentinel(SentinelInstanceLSC()) if HAS_PY_315 else ConcatProvider(),
 
         IsoFormatProvider(datetime),
         IsoFormatProvider(date),
@@ -141,7 +141,7 @@ class FilledRetort(OperatingRetort, ABC):
         *chain.from_iterable(
             (
                 loader(tp, tp),
-                dumper(tp, tp.__fspath__),  # type: ignore[attr-defined]
+                dumper(tp, tp.__fspath__),
             )
             for tp in [
                 PurePath, Path,
@@ -160,8 +160,11 @@ class FilledRetort(OperatingRetort, ABC):
 
         LiteralProvider(),
         UnionProvider(),
-        DictProvider(),
+
+        DictLikeProvider(dict),
+        DictLikeProvider(frozendict) if HAS_PY_315 else ConcatProvider(),
         DefaultDictProvider(),
+
         RegexPatternProvider(),
         SelfTypeProvider(),
         LiteralStringProvider(),
@@ -169,9 +172,7 @@ class FilledRetort(OperatingRetort, ABC):
         ABCProxy(Mapping, dict),
         ABCProxy(MutableMapping, dict),
 
-        (
-            ABCProxy(ByteString, bytes) if HAS_BYTE_STRING else ConcatProvider()
-        ),
+        ABCProxy(collections.abc.ByteString, bytes) if HAS_BYTE_STRING else ConcatProvider(),  # type: ignore[attr-defined]  # noqa: PYI057
 
         ToVarTupleProxy(Iterable),
         ToVarTupleProxy(Reversible),

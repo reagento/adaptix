@@ -44,6 +44,7 @@ from tests_helpers import cond_list, full_match, requires
 from adaptix._internal.feature_requirement import (
     HAS_PY_311,
     HAS_PY_313,
+    HAS_PY_315,
     HAS_TV_DEFAULT,
     HAS_TV_TUPLE,
     HAS_TYPED_DICT_REQUIRED,
@@ -90,6 +91,21 @@ def test_never():
 @requires(HAS_PY_311)
 def test_literal_string():
     assert_strict_equal(normalize_type(typing.LiteralString), nt_zero(typing.LiteralString))
+
+
+@requires(HAS_PY_315)
+def test_sentinel_instances():
+    first = sentinel("MISSING")
+    second = sentinel("MISSING")
+    assert_normalize(first, first, [])
+    assert normalize_type(first) != normalize_type(second)
+
+
+@requires(HAS_PY_315)
+def test_type_form():
+    assert_normalize(typing.TypeForm, typing.TypeForm, [nt_zero(Any)])
+    assert normalize_type(typing.TypeForm) == normalize_type(typing.TypeForm[Any])
+    assert_normalize(typing.TypeForm[list[int] | None], typing.TypeForm, [normalize_type(list[int] | None)])
 
 
 @pytest.mark.parametrize(

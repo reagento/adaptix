@@ -2,11 +2,13 @@ from datetime import datetime, timezone
 from typing import Annotated, Any, Dict, Iterable, List, Mapping, MutableMapping, Optional, Set, Tuple, Union
 
 import pytest
+from tests_helpers import requires
 from tests_helpers.model_spec import ModelSpec
 
 from adaptix import P
 from adaptix._internal.conversion.facade.provider import from_param, link
-from adaptix.conversion import coercer, impl_converter
+from adaptix._internal.feature_requirement import HAS_PY_315
+from adaptix.conversion import coercer, get_converter, impl_converter
 
 
 @pytest.mark.parametrize(
@@ -455,3 +457,29 @@ def test_dict_with_model_and_ctx(model_spec):
         ==
         DestModel(field1=1, field2={"a": DestModelInner(data=1, extra1="e1"), "b": DestModelInner(data=2, extra1="e1")})
     )
+
+
+@requires(HAS_PY_315)
+def test_dict_to_frozendict_and_back():
+    data = {"a": [1]}
+    frozen = get_converter(dict, frozendict)(data)
+    assert type(frozen) is frozendict
+    assert frozen == data
+    mutable = get_converter(frozendict, dict)(frozen)
+    assert type(mutable) is dict
+    assert mutable == data
+
+
+@requires(HAS_PY_315)
+def test_frozendict_key_and_value_conversion():
+    frozen = frozendict
+    recipe = [coercer(str, int, func=int)]
+    for src, dst, result_type in (
+        (Mapping, frozen, frozen),
+        (frozen, MutableMapping, dict),
+        (frozen, frozen, frozen),
+    ):
+        convert = get_converter(src[str, str], dst[int, int], recipe=recipe)
+        result = convert(frozen({"1": "2"}))
+        assert type(result) is result_type
+        assert result == {1: 2}

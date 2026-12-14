@@ -34,6 +34,7 @@ from ..common import TypeHint, VarTuple
 from ..feature_requirement import (
     HAS_PY_311,
     HAS_PY_313,
+    HAS_PY_315,
     HAS_SELF_TYPE,
     HAS_TV_DEFAULT,
     HAS_TV_SYNTAX,
@@ -572,7 +573,7 @@ class TypeNormalizer:
     if HAS_TYPED_DICT_REQUIRED:
         MUST_SUBSCRIBED_ORIGINS.extend([typing.Required, typing.NotRequired])
     if HAS_PY_313:
-        MUST_SUBSCRIBED_ORIGINS.extend([typing.ReadOnly, typing.TypeIs])  # type: ignore[attr-defined]
+        MUST_SUBSCRIBED_ORIGINS.extend([typing.ReadOnly, typing.TypeIs])
 
     @_aspect_storage.add
     def _check_bad_input(self, tp, origin, args):
@@ -664,6 +665,12 @@ class TypeNormalizer:
                 (self.normalize(origin.type),),
                 source=tp,
             )
+
+    @_aspect_storage.add(condition=HAS_PY_315)
+    def _norm_sentinel(self, tp, origin, args):
+        # PEP 661 permits the singleton itself to appear in an annotation.
+        if isinstance(tp, sentinel):
+            return _NormType(tp, (), source=tp)
 
     @_aspect_storage.add
     def _norm_new_type(self, tp, origin, args):

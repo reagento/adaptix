@@ -38,7 +38,7 @@ class TypeHintRenderer:
         return f"*{self.render_type(args[0])}"
 
     def _get_repr_base(self, tp, origin) -> str:
-        if HAS_TYPE_ALIAS_SYNTAX and isinstance(origin, typing.TypeAliasType):  # type: ignore[attr-defined]
+        if HAS_TYPE_ALIAS_SYNTAX and isinstance(origin, typing.TypeAliasType):
             return tp.__name__
         return tp.__qualname__
 

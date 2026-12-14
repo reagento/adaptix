@@ -91,6 +91,9 @@ exclude_also = [
 #   └             ┘
 
 [tool.mypy]
+python_version = "3.15"
+# ByteString was removed from collections.abc in Python 3.14.
+always_false = ["HAS_BYTE_STRING"]
 ignore_missing_imports = true
 
 show_error_codes = true
@@ -119,6 +122,8 @@ ignore_decorators = ['@_aspect_storage.add', '@overload', '@abstractmethod']
 
 
 [tool.ruff]
+# Python 3.15 builtins used behind version checks.
+builtins = ["frozendict", "sentinel"]
 line-length = 120
 output-format = "concise"
 
@@ -354,7 +359,7 @@ lint = [
 
     "prek==0.5.7",
 
-    "mypy[faster-cache]==1.19.1",
+    "mypy[faster-cache]==2.4.1",
 
     "vulture==2.10",
 
