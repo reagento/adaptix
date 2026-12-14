@@ -1,6 +1,35 @@
 ----------------------------------------------------
 
 
+.. _v3.0.0b13:
+
+`3.0.0b13 <https://github.com/reagento/adaptix/tree/v3.0.0b13>`__ -- 2026-12-14
+===============================================================================
+
+.. _v3.0.0b13-Features:
+
+Features
+--------
+
+- Add full support for Python 3.15.
+  |adaptix| loads and dumps ``frozendict`` and converts between ``dict`` and ``frozendict``.
+  It recognizes builtin ``sentinel`` instances in unions and supports ``typing.TypeForm``.
+
+.. _v3.0.0b13-Bug Fixes:
+
+Bug Fixes
+---------
+
+- Fix small memory leak with code generation of recreating Retort. `#461 <https://github.com/reagento/adaptix/issues/461>`__
+- Fix processing negative fraction of seconds in `timedelta` loader
+- Fixed a bug that prevented creating a dumper for some unions containing a sentinel.
+  For example, an optional callable with a custom dumper can now share a union with ``Omitted``.
+- Keep ``True``/``1``, ``False``/``0`` and enum members equal to plain values as separate cases when ``Literal`` is merged inside a union or combined with ``None``, e.g. ``Literal[0, False, None]`` or ``Literal[1] | Literal[True]``.
+- Report non-ASCII Base64 input as a loader error for bytes-like values.
+
+----------------------------------------------------
+
+
 .. _v3.0.0b12:
 
 `3.0.0b12 <https://github.com/reagento/adaptix/tree/v3.0.0b12>`__ -- 2026-04-04
