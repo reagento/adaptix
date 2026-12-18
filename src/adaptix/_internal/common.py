@@ -16,9 +16,3 @@ TypeHint = Any
 VarTuple = tuple[T, ...]
 
 Catchable = type[BaseException] | VarTuple[type[BaseException]]
-
-# https://github.com/python/typing/issues/684#issuecomment-548203158
-if TYPE_CHECKING:
-    EllipsisType = ellipsis  # noqa: F821
-else:
-    EllipsisType = type(Ellipsis)
