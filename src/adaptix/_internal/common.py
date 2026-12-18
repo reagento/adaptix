@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
 
 K_contra = TypeVar("K_contra", contravariant=True)
 V_co = TypeVar("V_co", covariant=True)
@@ -16,9 +16,3 @@ TypeHint = Any
 VarTuple = tuple[T, ...]
 
 Catchable = type[BaseException] | VarTuple[type[BaseException]]
-
-# https://github.com/python/typing/issues/684#issuecomment-548203158
-if TYPE_CHECKING:
-    EllipsisType = ellipsis  # noqa: F821
-else:
-    EllipsisType = type(Ellipsis)
