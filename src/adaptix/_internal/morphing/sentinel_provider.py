@@ -60,20 +60,3 @@ def _matches_union_case(case: BaseNormType, value: object) -> bool:
     if isinstance(case.origin, type):
         return is_subclass_soft(type(value), case.origin)
     return value is case.origin
-
-
-def is_sentinel_default(mediator: Mediator, loc_stack: LocStack, value: object) -> bool:
-    try:
-        norm = normalize_type(loc_stack.last.type)
-    except ValueError:
-        pass
-    else:
-        if norm.origin is Union:
-            for pos, case in enumerate(norm.args):
-                case_loc = GenericParamLoc(type=case.source, generic_pos=pos)
-                if _matches_union_case(case, value) and check_is_sentinel(mediator, loc_stack.append_with(case_loc)):
-                    return True
-
-    # A default may have a more specific type than the field annotation (e.g. Any).
-    value_type = value if HAS_PY_315 and isinstance(value, sentinel) else type(value)
-    return check_is_sentinel(mediator, loc_stack.replace_last_type(value_type))
