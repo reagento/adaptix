@@ -51,12 +51,3 @@ def check_is_sentinel(mediator: Mediator, loc_stack: LocStack) -> bool:
         return mediator.provide(IsSentinelRequest(loc_stack=loc_stack))
     except CannotProvide:
         return False
-
-
-def _matches_union_case(case: BaseNormType, value: object) -> bool:
-    case = strip_tags(case)
-    if case.origin is Literal:
-        return any(type(value) is type(arg) and value == arg for arg in case.args)
-    if isinstance(case.origin, type):
-        return is_subclass_soft(type(value), case.origin)
-    return value is case.origin
