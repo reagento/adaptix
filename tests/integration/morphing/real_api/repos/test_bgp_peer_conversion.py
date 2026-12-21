@@ -1,0 +1,113 @@
+# source: https://github.com/annetutil/annet
+# Network automation tool: converts BGP mesh DTOs into configuration models.
+# A duck-typed mapping adapter lets the retort load dataclasses straight from
+# arbitrary objects, and field name maps fix legacy names.
+from dataclasses import dataclass
+from types import SimpleNamespace
+from typing import Any, NewType, Optional
+
+import pytest
+
+from adaptix import Chain, Retort, as_is_loader, loader, name_mapping
+
+ASN = NewType("ASN", int)
+
+
+@dataclass
+class PeerOptions:
+    # The remote system calls this field `asnum`, the model uses `local_as`
+    local_as: ASN
+    description: Optional[str] = None
+
+
+@dataclass
+class Peer:
+    addr: str
+    options: PeerOptions
+
+
+@dataclass
+class GlobalOptions:
+    as_number: ASN
+    router_id: str
+
+
+class ObjMapping:
+    """Duck-typed adapter: reads fields from any object with attributes"""
+
+    def __init__(self, obj: Any):
+        self.obj = obj
+
+    def __contains__(self, item: str) -> bool:
+        return hasattr(self.obj, item)
+
+    def __getitem__(self, name: str) -> Any:
+        return getattr(self.obj, name)
+
+    def get(self, name: str, default: Any = None) -> Any:
+        return getattr(self.obj, name, default)
+
+
+@dataclass
+class LegacyDto:
+    """DTO of an old system with legacy field names"""
+
+    asnum: int
+    description: Optional[str] = None
+
+
+retort = Retort(
+    recipe=[
+        # Models can be loaded not only from dicts, but from any mapping-like object
+        loader(PeerOptions, ObjMapping, Chain.FIRST),
+        loader(GlobalOptions, ObjMapping, Chain.FIRST),
+        # `ASN` is a NewType, so it needs an explicit loader
+        loader(ASN, ASN),
+        # Objects that are already in the target shape pass through untouched
+        as_is_loader(Peer),
+        name_mapping(
+            PeerOptions,
+            map={
+                "local_as": "asnum",
+            },
+        ),
+    ],
+)
+
+
+def test_load_model_from_object_with_field_map():
+    dto = LegacyDto(asnum=64512, description="peer-1")
+    options = retort.load(dto, PeerOptions)
+    assert options.local_as == 64512
+    assert options.description == "peer-1"
+
+
+def test_load_model_from_duck_typed_object():
+    dto = LegacyDto(asnum=64513, description="peer-2")
+    options = retort.load(dto, PeerOptions)
+    assert options.local_as == 64513
+    assert options.description == "peer-2"
+
+
+def test_optional_fields_use_mapping_get():
+    options = retort.load(LegacyDto(asnum=64514), PeerOptions)
+    assert options.description is None
+
+
+def test_load_global_options():
+    options = retort.load(SimpleNamespace(as_number=65000, router_id="10.0.0.1"), GlobalOptions)
+    assert options.as_number == 65000
+    assert options.router_id == "10.0.0.1"
+
+
+def test_as_is_loader_passes_objects_through():
+    options = PeerOptions(local_as=ASN(1))
+    peer = Peer(addr="10.0.0.2", options=options)
+    # The same object is returned without a copy
+    assert retort.load(peer, Peer) is peer
+
+
+def test_invalid_field_produces_error():
+    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, message is checked per sub-exception
+        retort.load(SimpleNamespace(description="no asnum"), PeerOptions)
+    assert any("asnum" in str(error) for error in exc_info.value.exceptions)

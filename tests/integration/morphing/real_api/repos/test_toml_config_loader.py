@@ -1,0 +1,130 @@
+# source: https://github.com/SamWarden/user_service
+# Clean architecture user service: the whole TOML configuration is loaded
+# through a plain `Retort`, with optional sections selected by scope.
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+import pytest
+
+from adaptix import Retort
+
+DEFAULT_CONFIG_PATH = "./config/config.toml"
+
+
+@dataclass(frozen=True)
+class DatabaseConfig:
+    dsn: str
+    echo: bool = False
+
+
+@dataclass(frozen=True)
+class RedisConfig:
+    url: str
+    db_index: int = 0
+
+
+@dataclass(frozen=True)
+class JwtConfig:
+    secret_key: str
+    access_token_ttl: int = 900
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    database: DatabaseConfig
+    redis: RedisConfig
+    jwt: JwtConfig
+    superusers: List[str] = field(default_factory=list)
+
+
+TOML_TEXT = """
+superusers = ["admin", "root"]
+
+[database]
+dsn = "postgresql://user:pass@localhost:5432/users"
+echo = true
+
+[redis]
+url = "redis://localhost:6379"
+db_index = 2
+
+[jwt]
+secret_key = "super-secret"
+access_token_ttl = 1800
+"""
+
+
+def _parse_scalar(value: str) -> Any:
+    value = value.strip()
+    if value.startswith('"') and value.endswith('"'):
+        return value[1:-1]
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    return int(value)
+
+
+def read_toml(text: str) -> Dict[str, Any]:
+    """A minimal TOML subset parser: sections, scalars and string lists"""
+    result: Dict[str, Any] = {}
+    current = result
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = result.setdefault(line[1:-1], {})
+            continue
+        key, _, value = line.partition("=")
+        value = value.strip()
+        if value.startswith("["):
+            items = re.findall(r'"([^"]*)"', value)
+            current[key.strip()] = items
+        else:
+            current[key.strip()] = _parse_scalar(value)
+    return result
+
+
+def load_config(config_type, data: Dict[str, Any], config_scope: Optional[str] = None):
+    if config_scope is not None:
+        data = data[config_scope]
+    return Retort().load(data, config_type)
+
+
+def test_load_full_toml_config():
+    config = load_config(AppConfig, read_toml(TOML_TEXT))
+    assert config.database.dsn == "postgresql://user:pass@localhost:5432/users"
+    assert config.database.echo is True
+    assert config.redis.db_index == 2
+    assert config.jwt.access_token_ttl == 1800
+    assert config.superusers == ["admin", "root"]
+
+
+def test_defaults_are_applied():
+    config = load_config(
+        AppConfig,
+        {
+            "database": {"dsn": "sqlite:///db"},
+            "redis": {"url": "redis://localhost"},
+            "jwt": {"secret_key": "k"},
+        },
+    )
+    assert config.database.echo is False
+    assert config.redis.db_index == 0
+    assert config.jwt.access_token_ttl == 900
+    assert config.superusers == []
+
+
+def test_load_single_section_by_scope():
+    data = read_toml(TOML_TEXT)
+    jwt_config = load_config(JwtConfig, data, config_scope="jwt")
+    assert jwt_config.secret_key == "super-secret"  # noqa: S105 - test fixture
+    assert jwt_config.access_token_ttl == 1800
+
+
+def test_missing_required_field_raises():
+    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, checked per sub-exception
+        load_config(JwtConfig, {})
+    assert any("secret_key" in str(error) for error in exc_info.value.exceptions)

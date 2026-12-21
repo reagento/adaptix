@@ -1,0 +1,162 @@
+# source: https://github.com/DevNordWind/DigitalShop
+# Online shop with FastAPI: the whole application configuration is loaded
+# section by section from a YAML file through `Retort(strict_coercion=False)`.
+# YAML values may be strings, so coercion is always relaxed.
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
+
+import pytest
+
+from adaptix import Retort
+
+
+@dataclass(frozen=True, slots=True)
+class SqlAlchemyConfig:
+    echo: bool
+    pool_pre_ping: bool
+    max_overflow: int
+    pool_size: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DatabaseConfig:
+    db: str
+    host: str
+    port: int
+    username: str
+    password: str
+    driver: str = "psycopg"
+    sql_alchemy: SqlAlchemyConfig
+
+    @property
+    def connection_str(self) -> str:
+        return (
+            f"{self.driver}://{self.username}:{self.password}"
+            f"@{self.host}:{self.port}/{self.db}"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class BotWebhookConfig:
+    base_url: str
+    secret: Optional[str] = None
+    with_ip_filter: bool = False
+    path: str = "/webhooks/bots"
+
+    @property
+    def url(self) -> str:
+        return self.base_url + self.path
+
+
+@dataclass(frozen=True, slots=True)
+class BotConfig:
+    token: str
+    super_admins: List[int]
+    webhook: Optional[BotWebhookConfig] = None
+
+
+@dataclass(frozen=True, slots=True)
+class PaymentConfig:
+    provider: str
+    shop_id: str
+    secret_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class Configuration:
+    bot: BotConfig
+    db: DatabaseConfig
+    payment: PaymentConfig
+
+    @classmethod
+    def from_raw(cls, raw: Dict[str, Any], retort: Retort) -> "Configuration":
+        return cls(
+            bot=retort.load(raw["bot"], BotConfig),
+            db=retort.load(raw["postgres"], DatabaseConfig),
+            payment=retort.load(raw["payment"], PaymentConfig),
+        )
+
+
+# The application builds one retort with relaxed coercion and reuses it
+# for every configuration section
+app_retort = Retort(strict_coercion=False)
+
+RAW_CONFIG = {
+    "bot": {
+        "token": "123:abc",
+        # YAML often quotes numbers in env-driven configs
+        "super_admins": [1, 2, 3],
+        "webhook": {
+            "base_url": "https://shop.example.com",
+            "with_ip_filter": True,
+        },
+    },
+    "postgres": {
+        "db": "digital_shop",
+        "host": "postgres",
+        "port": "5432",
+        "username": "app",
+        "password": "secret",
+        "sql_alchemy": {
+            "echo": False,
+            "pool_pre_ping": True,
+            "max_overflow": "10",
+            "pool_size": "5",
+        },
+    },
+    "payment": {
+        "provider": "yookassa",
+        "shop_id": "shop-1",
+        "secret_key": "live_key",
+    },
+}
+
+
+def build_configuration() -> Configuration:
+    return Configuration.from_raw(RAW_CONFIG, app_retort)
+
+
+def test_configuration_is_loaded_section_by_section():
+    config = build_configuration()
+    assert config.bot.token == "123:abc"  # noqa: S105 - test fixture
+    assert config.bot.super_admins == [1, 2, 3]
+    assert config.db.db == "digital_shop"
+    assert config.payment.provider == "yookassa"
+
+
+def test_string_values_are_coerced():
+    config = build_configuration()
+    # `port` and pool sizes come from YAML as strings
+    assert config.db.port == 5432
+    assert config.db.sql_alchemy.max_overflow == 10
+    assert config.db.sql_alchemy.pool_size == 5
+
+
+def test_defaults_are_applied():
+    config = build_configuration()
+    assert config.db.driver == "psycopg"
+    assert config.bot.webhook is not None
+    assert config.bot.webhook.path == "/webhooks/bots"
+    assert config.bot.webhook.secret is None
+
+
+def test_computed_properties_work_after_loading():
+    config = build_configuration()
+    assert config.db.connection_str == "psycopg://app:secret@postgres:5432/digital_shop"
+    assert config.bot.webhook is not None
+    assert config.bot.webhook.url == "https://shop.example.com/webhooks/bots"
+
+
+def test_invalid_section_raises():
+    broken = dict(RAW_CONFIG, postgres=dict(RAW_CONFIG["postgres"], port="nope"))
+    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, checked per sub-exception
+        Configuration.from_raw(broken, app_retort)
+
+    def collect_messages(error):
+        yield str(error)
+        for sub in getattr(error, "exceptions", ()):
+            yield from collect_messages(sub)
+
+    notes = list(collect_messages(exc_info.value))
+    notes.extend(note for error in exc_info.value.exceptions for note in getattr(error, "__notes__", ()))
+    assert any("port" in message for message in notes)
