@@ -1,0 +1,145 @@
+# source: https://github.com/waku-py/waku
+# Event sourcing framework: events are stored in their original form
+# and serialized with adaptix `Retort`. Custom serializers extend the
+# default retort via `.extend(recipe=[...])`.
+# https://waku-py.github.io/features/eventsourcing/schema-evolution/
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+from enum import Enum
+from typing import Any, Dict
+from uuid import UUID
+
+from adaptix import Retort, dumper, loader
+
+
+class StreamId:
+    """Aggregate stream identifier stored as a string in the event store"""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: str):
+        self.value = value
+
+    @classmethod
+    def from_value(cls, value: str) -> "StreamId":
+        return cls(value)
+
+    def __eq__(self, other):
+        return isinstance(other, StreamId) and self.value == other.value
+
+    def __hash__(self):
+        return hash(self.value)
+
+    def __repr__(self):
+        return f"StreamId({self.value!r})"
+
+
+# `dumper(StreamId, str)` alone is not enough: for arbitrary classes adaptix
+# dumps attributes, so a dedicated dumper producing the raw value is required
+class MoneyDepositedType(Enum):
+    CASH = "cash"
+    CARD = "card"
+
+
+# Base retort used by `JsonEventSerializer`: built-in support for
+# `datetime`, `UUID`, `Decimal` and `Enum` plus custom `StreamId` handling
+default_retort = Retort(
+    recipe=[
+        loader(UUID, UUID),
+        dumper(UUID, str),
+        loader(StreamId, StreamId.from_value),
+        dumper(StreamId, lambda stream_id: stream_id.value),
+    ],
+)
+
+
+@dataclass(frozen=True)
+class AccountOpened:
+    account_id: UUID
+    stream_id: StreamId
+    owner: str
+    opened_at: datetime
+
+
+@dataclass(frozen=True)
+class MoneyDeposited:
+    account_id: UUID
+    stream_id: StreamId
+    amount: Decimal
+    deposit_type: MoneyDepositedType
+    deposited_at: datetime
+
+
+# A serializer variant that stores `datetime` as UNIX timestamps
+# for cross-language interop. It is built by extending the default retort.
+unix_timestamp_retort = default_retort.extend(
+    recipe=[
+        loader(datetime, lambda v: datetime.fromtimestamp(v, tz=timezone.utc)),
+        dumper(datetime, lambda v: int(v.timestamp())),
+    ],
+)
+
+
+def serialize_event(event, *, serializer_retort: Retort = default_retort) -> Dict[str, Any]:
+    return serializer_retort.dump(event, type(event))
+
+
+def deserialize_event(data: Dict[str, Any], event_type, *, serializer_retort: Retort = default_retort):
+    return serializer_retort.load(data, event_type)
+
+
+ACCOUNT_OPENED = AccountOpened(
+    account_id=UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"),
+    stream_id=StreamId.from_value("account-42"),
+    owner="Alice",
+    opened_at=datetime(2024, 6, 1, 10, 0, tzinfo=timezone.utc),
+)
+
+MONEY_DEPOSITED = MoneyDeposited(
+    account_id=UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"),
+    stream_id=StreamId.from_value("account-42"),
+    amount=Decimal("150.50"),
+    deposit_type=MoneyDepositedType.CARD,
+    deposited_at=datetime(2024, 6, 2, 12, 30, tzinfo=timezone.utc),
+)
+
+
+def test_default_retort_serializes_events():
+    assert serialize_event(ACCOUNT_OPENED) == {
+        "account_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+        "stream_id": "account-42",
+        "owner": "Alice",
+        "opened_at": "2024-06-01T10:00:00+00:00",
+    }
+    assert serialize_event(MONEY_DEPOSITED) == {
+        "account_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+        "stream_id": "account-42",
+        "amount": "150.50",
+        "deposit_type": "card",
+        "deposited_at": "2024-06-02T12:30:00+00:00",
+    }
+
+
+def test_default_retort_roundtrip():
+    for event in (ACCOUNT_OPENED, MONEY_DEPOSITED):
+        data = serialize_event(event)
+        assert deserialize_event(data, type(event)) == event
+
+
+def test_extended_retort_uses_unix_timestamps():
+    # `.extend()` overrides only `datetime` handling, the rest is inherited
+    dumped = serialize_event(MONEY_DEPOSITED, serializer_retort=unix_timestamp_retort)
+    assert dumped["deposited_at"] == 1717331400
+    # Other types keep the default representation
+    assert dumped["account_id"] == "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+    assert dumped["stream_id"] == "account-42"
+
+    loaded = deserialize_event(dumped, MoneyDeposited, serializer_retort=unix_timestamp_retort)
+    assert loaded == MONEY_DEPOSITED
+
+
+def test_extended_retort_does_not_affect_default_one():
+    # The default retort must still serialize datetime as ISO strings
+    dumped = serialize_event(MONEY_DEPOSITED)
+    assert dumped["deposited_at"] == "2024-06-02T12:30:00+00:00"
