@@ -1,0 +1,111 @@
+# source: https://github.com/yarqr/weather-forecast
+"""Adaptation of the `weather-forecast` backend config.
+
+Connection settings are plain dataclasses with a ``make_dsn`` helper built on
+top of SQLAlchemy's ``URL.create``; the Redis part has several optional fields
+that adaptix leaves as ``None`` when the config omits them.
+"""
+
+from typing import Optional
+
+import pytest
+from sqlalchemy import URL
+
+from adaptix import Retort
+from adaptix.load_error import AggregateLoadError
+
+
+class DatabaseConfigPart:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        username: str,
+        password: str,
+        database: str,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.database = database
+
+    def make_dsn(self) -> str:
+        return URL.create(
+            "postgresql+asyncpg",
+            self.username,
+            self.password,
+            self.host,
+            self.port,
+            self.database,
+        ).render_as_string(hide_password=False)
+
+
+class RedisConfigPart:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        username: Optional[str] = None,
+        password: Optional[str] = None,
+        database: int = 0,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.database = database
+
+    def make_dsn(self) -> str:
+        return URL.create(
+            "redis",
+            self.username,
+            self.password,
+            self.host,
+            self.port,
+            str(self.database),
+        ).render_as_string(hide_password=False)
+
+
+DB_SECTION = {
+    "host": "db.internal",
+    "port": 5432,
+    "username": "weather",
+    "password": "weather-pass",
+    "database": "forecast",
+}
+REDIS_SECTION = {
+    "host": "cache.internal",
+    "port": 6379,
+}
+
+
+def test_database_part_is_loaded_and_renders_dsn():
+    part = Retort(strict_coercion=False).load(DB_SECTION, DatabaseConfigPart)
+    assert part.make_dsn() == "postgresql+asyncpg://weather:weather-pass@db.internal:5432/forecast"
+
+
+def test_redis_optional_fields_stay_none():
+    part = Retort().load(REDIS_SECTION, RedisConfigPart)
+    assert part.username is None
+    assert part.password is None
+    assert part.database == 0
+    assert part.make_dsn() == "redis://cache.internal:6379/0"
+
+
+def test_redis_with_credentials_renders_full_dsn():
+    section = {**REDIS_SECTION, "username": "cache", "password": "pw", "database": 3}
+    part = Retort().load(section, RedisConfigPart)
+    assert part.make_dsn() == "redis://cache:pw@cache.internal:6379/3"
+
+
+def test_missing_required_host_raises():
+    with pytest.raises(AggregateLoadError) as exc_info:
+        Retort().load({"port": 5432, "username": "u", "password": "p", "database": "d"}, DatabaseConfigPart)
+    assert any("host" in str(error) for error in exc_info.value.exceptions)
+
+
+def test_wrong_port_type_raises():
+    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error
+        Retort().load({**DB_SECTION, "port": "not-a-number"}, DatabaseConfigPart)
+    assert exc_info.value.exceptions
