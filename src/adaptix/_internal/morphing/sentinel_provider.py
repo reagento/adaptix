@@ -1,13 +1,11 @@
-from typing import Literal, NoReturn, Union
+from typing import NoReturn
 
 from ..common import Dumper, Loader
-from ..feature_requirement import HAS_PY_315
 from ..provider.essential import CannotProvide, DirectMediator, Mediator
 from ..provider.loc_stack_filtering import LastLocChecker, LocStack
 from ..provider.located_request import LocatedRequest
-from ..provider.location import GenericParamLoc, TypeHintLoc
+from ..provider.location import TypeHintLoc
 from ..provider.methods_provider import method_handler
-from ..type_tools import BaseNormType, is_subclass_soft, normalize_type, strip_tags
 from .json_schema.definitions import JSONSchema
 from .json_schema.request_cls import JSONSchemaRequest
 from .provider_template import MorphingProvider
