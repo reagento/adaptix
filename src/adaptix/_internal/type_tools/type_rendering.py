@@ -10,10 +10,11 @@ NoneType = type(None)
 
 
 class TypeHintRenderer:
-    __slots__ = ("_uri_faced", )
+    __slots__ = ("_allow_repr_fail", "_uri_faced")
 
-    def __init__(self, *, uri_faced: bool):
+    def __init__(self, *, uri_faced: bool, allow_repr_fail: bool = True):
         self._uri_faced = uri_faced
+        self._allow_repr_fail = allow_repr_fail
 
     def _join_render(self, sep: str, objs: collections.abc.Iterable[Any]) -> str:
         return sep.join(self.render_type(obj) for obj in objs)
@@ -89,6 +90,8 @@ class TypeHintRenderer:
         try:
             obj_repr = repr(obj)
         except Exception as ex:
+            if not self._allow_repr_fail:
+                raise
             obj_repr = f"<repr failed: {type(ex)}>"
         if module is not None and obj_repr.startswith(module + "."):
             return obj_repr[len(module) + 1:]
