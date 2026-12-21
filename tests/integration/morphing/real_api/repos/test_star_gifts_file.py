@@ -1,0 +1,143 @@
+# source: https://github.com/arynyklas/tg_gifts_notifier
+"""Adaptation of `tg_gifts_notifier` star-gift persistence.
+
+The notifier keeps a versioned JSON file of Telegram Star gifts in a
+``slots=True, kw_only=True`` dataclass. A bare `Retort()` is used on purpose:
+adaptix skips unknown keys by default, which lets newer versions drop legacy
+``sticker_file_id`` keys without any migration code.
+"""
+
+import dataclasses
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+import pytest
+
+from adaptix import Retort
+from adaptix.load_error import AggregateLoadError
+
+
+@dataclass(slots=True, kw_only=True)
+class StarGiftData:
+    id: int
+    number: int
+    price: int
+    convert_price: int
+    available_amount: int
+    total_amount: int
+    require_premium: bool = False
+    user_limited: Optional[int] = None
+    is_limited: bool = False
+    first_appearance_timestamp: Optional[int] = None
+    last_sale_timestamp: Optional[int] = None
+    sticker_message_id: Optional[int] = None
+    upgrade_sticker_message_id: Optional[int] = None
+    message_id: Optional[int] = None
+    is_upgradable: bool = False
+    # `None` means Telegram advertises no upgrade price for this gift.
+    upgrade_stars: Optional[int] = None
+    # Set when an announcement was intended, cleared when its text is posted.
+    announce_pending: bool = False
+
+
+@dataclass(slots=True, kw_only=True)
+class StarGiftsFile:
+    version: int = 1  # legacy files have no "version" key
+    star_gifts: List[StarGiftData] = field(default_factory=list)
+
+
+GIFTS_RETORT = Retort()
+
+LEGACY_FILE: Dict[str, Any] = {
+    "star_gifts": [
+        {
+            # legacy keys that no longer exist in the model
+            "sticker_file_id": "AgACAgQAAxk...",
+            "sticker_file_name": "gift.webm",
+            "id": 1,
+            "number": 123,
+            "price": 100,
+            "convert_price": 50,
+            "available_amount": 10,
+            "total_amount": 1000000,
+            "is_limited": True,
+            "first_appearance_timestamp": 1700000000,
+        },
+    ],
+}
+
+CURRENT_FILE: Dict[str, Any] = {
+    "version": 1,
+    "star_gifts": [
+        {
+            **LEGACY_FILE["star_gifts"][0],
+            "sticker_file_id": None,
+            "upgrade_stars": 150,
+            "is_upgradable": True,
+        },
+    ],
+}
+
+
+def test_legacy_file_loads_dropping_unknown_keys():
+    gifts_file = GIFTS_RETORT.load(LEGACY_FILE, StarGiftsFile)
+    assert gifts_file.version == 1  # default for legacy files without the key
+    gift = gifts_file.star_gifts[0]
+    assert gift.id == 1
+    assert gift.is_limited is True
+    assert gift.upgrade_stars is None
+
+
+def test_current_file_roundtrip():
+    gifts_file = GIFTS_RETORT.load(CURRENT_FILE, StarGiftsFile)
+    dumped = GIFTS_RETORT.dump(gifts_file, StarGiftsFile)
+    # The dump carries all fields (no omit_default), and legacy keys are dropped
+    expected: Dict[str, Any] = {
+        "version": 1,
+        "star_gifts": [dataclasses.asdict(gifts_file.star_gifts[0])],
+    }
+    assert dumped == expected
+
+
+def test_defaults_fill_optional_fields():
+    minimal = {
+        "star_gifts": [
+            {
+                "id": 2,
+                "number": 1,
+                "price": 10,
+                "convert_price": 5,
+                "available_amount": 1,
+                "total_amount": 2,
+                "is_limited": False,
+            },
+        ],
+    }
+    gifts_file = GIFTS_RETORT.load(minimal, StarGiftsFile)
+    gift = gifts_file.star_gifts[0]
+    assert gift.require_premium is False
+    assert gift.announce_pending is False
+    assert gift.message_id is None
+
+
+def test_empty_file_gets_empty_list():
+    gifts_file = GIFTS_RETORT.load({}, StarGiftsFile)
+    assert gifts_file.star_gifts == []
+
+
+def test_wrong_field_type_raises():
+    broken = {
+        "star_gifts": [
+            {
+                "id": "not-an-int",
+                "number": 1,
+                "price": 10,
+                "convert_price": 5,
+                "available_amount": 1,
+                "total_amount": 2,
+                "is_limited": False,
+            },
+        ],
+    }
+    with pytest.raises(AggregateLoadError):
+        GIFTS_RETORT.load(broken, StarGiftsFile)
