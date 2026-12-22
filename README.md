@@ -7,10 +7,11 @@
 
   <hr>
 
-  [![PyPI version](https://img.shields.io/pypi/v/adaptix.svg?color=blue)](https://pypi.org/project/adaptix/)
-  [![downloads](https://img.shields.io/pypi/dm/adaptix.svg)](https://pypistats.org/packages/adaptix)
-  [![versions](https://img.shields.io/pypi/pyversions/adaptix.svg)](https://github.com/reagento/adaptix)
-  [![license](https://img.shields.io/github/license/reagento/dataclass_factory.svg)](https://github.com/reagento/adaptix/blob/master/LICENSE)
+[![PyPI version](https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fadaptix%2Fjson&query=%24.info.version&variant=branded&size=xs&mode=light&logo=python&label=pypi+version)](https://pypi.org/project/adaptix)
+[![PyPI downloads](https://shieldcn.dev/pypi/dm/adaptix.svg?variant=branded&size=xs&logo=python&logoColor=ffffff)](https://pypistats.org/packages/adaptix)
+[![PyPI requires python](https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fadaptix%2Fjson&query=%24.info.requires_python&size=xs&mode=light&logo=python&logoColor=ffffff&label=requires+python&color=3775A9)](https://pypi.org/project/adaptix/#:~:text=List-,Requires,Python)
+<a href="https://github.com/reagento/adaptix/blob/develop/LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/reagento/adaptix/license.svg?variant=secondary&font=geist&size=xs&mode=dark"><img alt="License" src="https://shieldcn.dev/github/reagento/adaptix/license.svg?variant=secondary&font=geist&size=xs&mode=light"></picture></a>
+<a href="https://t.me/reagento_ru"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Ftg.chirizxc.workers.dev%2Freagento_ru&query=%24.members&suffix=+members&variant=secondary&font=geist&size=xs&mode=dark&logo=ri%3AFaTelegramPlane&logoColor=24A1DE&label=t.me/reagento_ru"><img alt="Telegram members" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Ftg.chirizxc.workers.dev%2Freagento_ru&query=%24.members&suffix=+members&variant=secondary&font=geist&size=xs&mode=light&logo=ri%3AFaTelegramPlane&logoColor=24A1DE&label=t.me/reagento_ru"></picture></a>
 </div>
 
 An extremely flexible and configurable data model conversion library.
