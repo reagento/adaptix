@@ -5,9 +5,10 @@
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Retort
+from adaptix.load_error import AggregateLoadError, ValueLoadError
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,14 +150,10 @@ def test_computed_properties_work_after_loading():
 
 def test_invalid_section_raises():
     broken = dict(RAW_CONFIG, postgres=dict(RAW_CONFIG["postgres"], port="nope"))
-    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, checked per sub-exception
-        Configuration.from_raw(broken, app_retort)
-
-    def collect_messages(error):
-        yield str(error)
-        for sub in getattr(error, "exceptions", ()):
-            yield from collect_messages(sub)
-
-    notes = list(collect_messages(exc_info.value))
-    notes.extend(note for error in exc_info.value.exceptions for note in getattr(error, "__notes__", ()))
-    assert any("port" in message for message in notes)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{DatabaseConfig.__module__}.DatabaseConfig'>",
+            [with_trail(ValueLoadError("Bad string format", "nope"), ["port"])],
+        ),
+        lambda: Configuration.from_raw(broken, app_retort),
+    )

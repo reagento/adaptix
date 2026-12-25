@@ -4,10 +4,11 @@
 # `Chain.FIRST` either fails or silently drops them, depending on the error mode.
 from dataclasses import dataclass
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Chain, Retort, loader
 from adaptix._internal.morphing.model.request_filtering import AnyModelLSC
+from adaptix.load_error import AggregateLoadError
 
 
 class Special:
@@ -81,9 +82,13 @@ def test_complete_source_loads():
 
 
 def test_fail_mode_raises_on_missing_fields():
-    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, message is checked per sub-exception
-        fail_retort.load(INCOMPLETE_SOURCE, AppConfig)
-    assert any("not loaded" in str(error) for error in exc_info.value.exceptions)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{AppConfig.__module__}.AppConfig'>",
+            [with_trail(ValueError("Some fields are not loaded"), ["database"])],
+        ),
+        lambda: fail_retort.load(INCOMPLETE_SOURCE, AppConfig),
+    )
 
 
 def test_skip_mode_drops_missing_fields_to_defaults():

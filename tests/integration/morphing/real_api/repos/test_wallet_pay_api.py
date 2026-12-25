@@ -11,10 +11,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Optional
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import P, Retort, loader, name_mapping
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, BadVariantLoadError
 
 
 class CurrencyCode(Enum):
@@ -159,8 +159,26 @@ def test_unknown_enum_member_produces_load_error():
             },
         },
     ]
-    with pytest.raises(AggregateLoadError):
-        build_retort().load(body, List[Update])
+    raises_exc(
+        AggregateLoadError(
+            "while loading iterable <class 'list'>",
+            [
+                with_trail(
+                    AggregateLoadError(
+                        f"while loading model <class '{Update.__module__}.Update'>",
+                        [
+                            with_trail(
+                                BadVariantLoadError(["ORDER_FAILED", "ORDER_PAID"], "SOMETHING_NEW"),
+                                ["type"],
+                            ),
+                        ],
+                    ),
+                    [0],
+                ),
+            ],
+        ),
+        lambda: build_retort().load(body, List[Update]),
+    )
 
 
 def test_request_is_dumped_back_to_json():

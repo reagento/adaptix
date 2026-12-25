@@ -10,8 +10,10 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Sequence
 
 import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Retort
+from adaptix.load_error import AggregateLoadError, TypeLoadError
 
 
 @dataclass
@@ -96,9 +98,13 @@ def test_strict_coercion_rejects_string_int():
         "sub": {"w": 1, "x": 2, "y": "a", "z": 3},
         "subs": [],
     }
-    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error
-        Retort().load(broken, Parent)
-    assert exc_info.value.exceptions
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{Parent.__module__}.Parent'>",
+            [with_trail(TypeLoadError(int, "3"), ["count"])],
+        ),
+        lambda: Retort().load(broken, Parent),
+    )
 
 
 def test_non_strict_retort_coerces_string_int():

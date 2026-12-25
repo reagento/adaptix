@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import List, Literal, Union
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Chain, P, Retort, loader, validator
 from adaptix.load_error import AggregateLoadError, ValidationLoadError
@@ -280,15 +280,20 @@ def test_load_full_scenario_with_validators():
     hints_list = retort.load(SCENARIO_PAYLOAD, HintsList)
     assert hints_list.get_guids() == ["0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c"]
 
-    with pytest.raises(AggregateLoadError) as exc_info:
-        retort.load({"time": -1, "hint": [{"type": "text", "text": "x"}]}, TimeHint)
-    assert any(
-        isinstance(sub, ValidationLoadError) and sub.msg == "time must be positive"
-        for sub in exc_info.value.exceptions
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{TimeHint.__module__}.TimeHint'>",
+            [with_trail(ValidationLoadError("time must be positive", -1), ["time"])],
+        ),
+        lambda: retort.load({"time": -1, "hint": [{"type": "text", "text": "x"}]}, TimeHint),
     )
-
-    with pytest.raises(AggregateLoadError):
-        retort.load({"time": 0, "hint": []}, TimeHint)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{TimeHint.__module__}.TimeHint'>",
+            [with_trail(ValidationLoadError("time must be positive", 0), ["time"])],
+        ),
+        lambda: retort.load({"time": 0, "hint": []}, TimeHint),
+    )
 
 
 def test_dump_roundtrip_of_hints():

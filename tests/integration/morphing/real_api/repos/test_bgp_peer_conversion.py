@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, NewType, Optional
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Chain, Retort, as_is_loader, loader, name_mapping
+from adaptix._internal.compat import CompatExceptionGroup
 
 ASN = NewType("ASN", int)
 
@@ -108,6 +109,11 @@ def test_as_is_loader_passes_objects_through():
 
 
 def test_invalid_field_produces_error():
-    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, message is checked per sub-exception
-        retort.load(SimpleNamespace(description="no asnum"), PeerOptions)
-    assert any("asnum" in str(error) for error in exc_info.value.exceptions)
+    # The custom mapping loader raises a plain exception group, not AggregateLoadError
+    raises_exc(
+        CompatExceptionGroup(
+            f"while loading model <class '{PeerOptions.__module__}.PeerOptions'>",
+            [with_trail(AttributeError("'types.SimpleNamespace' object has no attribute 'asnum'"), ["asnum"])],
+        ),
+        lambda: retort.load(SimpleNamespace(description="no asnum"), PeerOptions),
+    )

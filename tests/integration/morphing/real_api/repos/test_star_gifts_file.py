@@ -11,10 +11,10 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, TypeLoadError
 
 
 @dataclass(slots=True, kw_only=True)
@@ -139,5 +139,26 @@ def test_wrong_field_type_raises():
             },
         ],
     }
-    with pytest.raises(AggregateLoadError):
-        GIFTS_RETORT.load(broken, StarGiftsFile)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{StarGiftsFile.__module__}.StarGiftsFile'>",
+            [
+                with_trail(
+                    AggregateLoadError(
+                        "while loading iterable <class 'list'>",
+                        [
+                            with_trail(
+                                AggregateLoadError(
+                                    f"while loading model <class '{StarGiftData.__module__}.StarGiftData'>",
+                                    [with_trail(TypeLoadError(int, "not-an-int"), ["id"])],
+                                ),
+                                [0],
+                            ),
+                        ],
+                    ),
+                    ["star_gifts"],
+                ),
+            ],
+        ),
+        lambda: GIFTS_RETORT.load(broken, StarGiftsFile),
+    )

@@ -5,9 +5,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-import pytest
+from tests_helpers import raises_exc
 
 from adaptix import Retort
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 DEFAULT_CONFIG_PATH = "./config/config.toml"
 
@@ -125,6 +126,10 @@ def test_load_single_section_by_scope():
 
 
 def test_missing_required_field_raises():
-    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error, checked per sub-exception
-        load_config(JwtConfig, {})
-    assert any("secret_key" in str(error) for error in exc_info.value.exceptions)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{JwtConfig.__module__}.JwtConfig'>",
+            [NoRequiredFieldsLoadError({"secret_key"}, {})],
+        ),
+        lambda: load_config(JwtConfig, {}),
+    )

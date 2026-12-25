@@ -5,10 +5,10 @@
 from dataclasses import dataclass
 from typing import Any, Dict, List
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Omittable, Omitted, Retort, as_sentinel, dumper, loader, name_mapping
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, TypeLoadError
 
 
 class JoinedList:
@@ -87,5 +87,21 @@ def test_query_roundtrip():
 
 
 def test_invalid_query_param_produces_load_error():
-    with pytest.raises(AggregateLoadError):
-        GENERATED_RETORT.load({"header": {"X-Request-ID": "r"}, "query": {"limit": "not-a-number"}}, ListPets)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{ListPets.__module__}.ListPets'>",
+            [
+                with_trail(
+                    AggregateLoadError(
+                        f"while loading model <class '{ListPetsQuery.__module__}.ListPetsQuery'>",
+                        [with_trail(TypeLoadError(int, "not-a-number"), ["limit"])],
+                    ),
+                    ["query"],
+                ),
+            ],
+        ),
+        lambda: GENERATED_RETORT.load(
+            {"header": {"X-Request-ID": "r"}, "query": {"limit": "not-a-number"}},
+            ListPets,
+        ),
+    )

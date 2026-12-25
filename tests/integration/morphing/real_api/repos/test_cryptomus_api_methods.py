@@ -10,10 +10,10 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, Generic, List, Optional, TypeVar
 
-import pytest
+from tests_helpers import raises_exc
 
 from adaptix import Retort, name_mapping
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 ResponseType = TypeVar("ResponseType")
 
@@ -103,8 +103,13 @@ def test_to_json_uses_dump_with_explicit_type():
 
 
 def test_broken_response_raises_load_error():
-    with pytest.raises(AggregateLoadError):
-        Retort().load({"uuid": "x"}, Payment)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{Payment.__module__}.Payment'>",
+            [NoRequiredFieldsLoadError({"amount", "paid", "status"}, {"uuid": "x"})],
+        ),
+        lambda: Retort().load({"uuid": "x"}, Payment),
+    )
 
 
 def test_list_of_responses_roundtrip():

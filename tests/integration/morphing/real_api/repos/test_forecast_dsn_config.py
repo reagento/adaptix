@@ -10,9 +10,10 @@ from typing import Optional
 
 import pytest
 from sqlalchemy import URL
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, TypeLoadError
 
 
 class DatabaseConfigPart:
@@ -106,6 +107,10 @@ def test_missing_required_host_raises():
 
 
 def test_wrong_port_type_raises():
-    with pytest.raises(Exception) as exc_info:  # noqa: PT011 - group error
-        Retort().load({**DB_SECTION, "port": "not-a-number"}, DatabaseConfigPart)
-    assert exc_info.value.exceptions
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{DatabaseConfigPart.__module__}.DatabaseConfigPart'>",
+            [with_trail(TypeLoadError(int, "not-a-number"), ["port"])],
+        ),
+        lambda: Retort().load({**DB_SECTION, "port": "not-a-number"}, DatabaseConfigPart),
+    )

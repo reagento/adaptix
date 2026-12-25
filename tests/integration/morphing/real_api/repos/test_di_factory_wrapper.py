@@ -93,9 +93,18 @@ def test_factory_with_field_level_recipe():
 
 
 def test_factory_propagates_load_errors():
-    import pytest
+    from tests_helpers import raises_exc, with_trail
 
-    from adaptix.load_error import AggregateLoadError
+    from adaptix.load_error import AggregateLoadError, TypeLoadError
 
-    with pytest.raises(AggregateLoadError):
-        build_factory().load({"firstName": 1, "lastName": 2, "registeredAt": "not-a-date"}, UserDto)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{UserDto.__module__}.UserDto'>",
+            [
+                with_trail(TypeLoadError(str, 1), ["firstName"]),
+                with_trail(TypeLoadError(str, 2), ["lastName"]),
+                with_trail(ValueError("Invalid isoformat string: 'not-a-date'"), ["registeredAt"]),
+            ],
+        ),
+        lambda: build_factory().load({"firstName": 1, "lastName": 2, "registeredAt": "not-a-date"}, UserDto),
+    )
