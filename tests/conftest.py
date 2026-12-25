@@ -14,11 +14,11 @@ from adaptix._internal.feature_requirement import (
     HAS_SQLALCHEMY_PKG,
 )
 
-# Collect all `HAS_*` requirements of the `feature_requirement` module
+# Collect all requirements defined in the `feature_requirement` module
 REQUIREMENT_BY_NAME = {
     name: requirement
     for name, requirement in vars(feature_requirement).items()
-    if name.startswith("HAS_") and isinstance(requirement, feature_requirement.Requirement)
+    if isinstance(requirement, feature_requirement.Requirement)
 }
 
 
