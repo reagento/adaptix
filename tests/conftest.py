@@ -30,13 +30,16 @@ REQUIREMENT_BY_NAME = _build_requirement_by_name()
 def pytest_ignore_collect(collection_path, config):
     """Ignore a test file whose sibling `<file>.reqs.json` requirement is not met.
 
-    The JSON file has the format ``{"requirements": ["HAS_MSGSPEC_PKG", ...]}``,
-    where every name refers to a requirement from `REQUIREMENT_BY_NAME`.
-    The test file is skipped only if at least one of the listed requirements
-    is not met.
+    For a test file `test_foo.py` the sidecar is `test_foo.reqs.json` (the
+    `.py` suffix is replaced with `.reqs.json`). The JSON file has the format
+    ``{"requirements": ["HAS_MSGSPEC_PKG", ...]}``, where every name refers
+    to a requirement from `REQUIREMENT_BY_NAME`. The test file is skipped only
+    if at least one of the listed requirements is not met.
     """
     path = Path(str(collection_path))
-    reqs_file = path.with_name(path.name + ".reqs.json")
+    if not path.name.endswith(".py"):
+        return None
+    reqs_file = path.with_suffix(".reqs.json")
     if not reqs_file.is_file():
         return None
 
