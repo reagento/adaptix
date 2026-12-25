@@ -5,7 +5,7 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
-import pytest
+from tests_helpers import raises_exc, with_trail
 
 from adaptix import DebugTrail, Retort, dumper, loader
 from adaptix.load_error import AggregateLoadError
@@ -116,12 +116,20 @@ def test_fast_retort_is_used_on_happy_path():
 
 def test_rich_retort_replays_failed_load():
     fresh = DualRetort(build_retort(), lambda: BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS]))
-    with pytest.raises(AggregateLoadError) as exc_info:
-        fresh.load(BROKEN_ENV_DATA, ServerConfig)
     # The RICH retort was built lazily, only for the error path,
     # and its error carries the field-path trail
-    error = exc_info.value.exceptions[0]
-    assert "Exception was caused at ['timeout']" in error.__notes__
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{ServerConfig.__module__}.ServerConfig'>",
+            [
+                with_trail(
+                    ValueError("Unexpected character 'x' in '1x30m'"),
+                    ["timeout"],
+                ),
+            ],
+        ),
+        lambda: fresh.load(BROKEN_ENV_DATA, ServerConfig),
+    )
     assert fresh.rich_built
 
 

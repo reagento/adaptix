@@ -4,10 +4,10 @@
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
-import pytest
+from tests_helpers import raises_exc, with_cause, with_trail
 
 from adaptix import P, Retort, name_mapping
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError, ValueLoadError
 
 
 class ConfigLoadError(Exception):
@@ -112,7 +112,23 @@ def test_unmapped_variables_are_ignored():
 
 
 def test_load_failure_is_wrapped_into_config_error():
-    with pytest.raises(ConfigLoadError) as exc_info:
-        load_config(server_mapper, dst=ServerConfig, MCPP_PORT="not-a-port")
-    assert exc_info.value.config_type is ServerConfig
-    assert exc_info.value.errors
+    error = raises_exc(
+        with_cause(
+            ConfigLoadError(
+                ServerConfig,
+                [
+                    NoRequiredFieldsLoadError({"MCPP_HOST"}, {"MCPP_PORT": "not-a-port"}),
+                    with_trail(ValueLoadError("Bad string format", "not-a-port"), ["MCPP_PORT"]),
+                ],
+            ),
+            AggregateLoadError(
+                f"while loading model <class '{ServerConfig.__module__}.ServerConfig'>",
+                [
+                    NoRequiredFieldsLoadError({"MCPP_HOST"}, {"MCPP_PORT": "not-a-port"}),
+                    with_trail(ValueLoadError("Bad string format", "not-a-port"), ["MCPP_PORT"]),
+                ],
+            ),
+        ),
+        lambda: load_config(server_mapper, dst=ServerConfig, MCPP_PORT="not-a-port"),
+    )
+    assert error.config_type is ServerConfig
