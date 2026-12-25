@@ -1,0 +1,1 @@
+Fields skipped by ``name_mapping`` no longer require a loader, a dumper or a JSON Schema for their types.
