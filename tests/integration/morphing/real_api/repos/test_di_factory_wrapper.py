@@ -1,117 +1,315 @@
 # source: https://github.com/IvanKirpichnikov/retejo
-"""Adaptation of `retejo`'s DI factory: a Protocol over `Retort.load/dump`.
-
-The project hides adaptix behind a ``Factory`` protocol so the DI container can
-be wired with any serializer; `AdaptixFactory` just delegates to a configured
-`Retort`. The protocol's overloads keep the concrete types intact for callers.
-"""
-
+# HTTP client framework built on top of adaptix. The whole "magic" of the
+# library is custom providers written on adaptix internals:
+# 1. `MethodProvider` (a `BuiltinNameLayoutProvider` subclass) rebuilds the
+#    name layout: every field of a method must carry a marker, and the key
+#    path of the field is prefixed with the marker name, so fields are split
+#    into "Body"/"QueryParam"/"Header"/... sections of the request;
+# 2. a "real" omitted provider: `OmittedSievesMaker` adds a sieve that drops
+#    any `Omittable` field whose value is `Omitted` when dumping;
+# 3. `ForMarkerLocStackChecker`: a custom `LocStackChecker` that matches loc
+#    stacks whose field type is annotated with a given marker class, so
+#    recipes can be bound to all annotated fields at once.
+import typing
+from abc import ABC
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any, Protocol, overload
+from typing import Annotated, Any, ClassVar, Optional, TypeAlias, TypeVar, Union
 
-from tests_helpers import raises_exc, with_trail
+import pytest
 
-from adaptix import P, Retort, loader, name_mapping
-from adaptix.load_error import AggregateLoadError, TypeLoadError
+from adaptix import Mediator, Omitted, P, Provider, Retort, as_sentinel, bound, dumper
+from adaptix._internal.model_tools.definitions import NoDefault
+from adaptix._internal.morphing.model.crown_definitions import OutFieldCrown, Sieve
+from adaptix._internal.morphing.name_layout.base import KeyPath, PathsTo
+from adaptix._internal.morphing.name_layout.component import (
+    BuiltinExtraMoveAndPoliciesMaker,
+    BuiltinSievesMaker,
+    BuiltinStructureMaker,
+    SievesOverlay,
+    apply_lsc,
+)
+from adaptix._internal.morphing.name_layout.provider import BuiltinNameLayoutProvider
+from adaptix._internal.provider.loc_stack_filtering import (
+    LocStack,
+    LocStackChecker,
+    OriginSubclassLSC,
+    create_loc_stack_checker,
+)
+from adaptix._internal.provider.loc_stack_tools import find_owner_with_field
+from adaptix._internal.provider.location import FieldLoc
+from adaptix._internal.provider.overlay_schema import provide_schema
+from adaptix._internal.provider.provider_wrapper import ConcatProvider
+from adaptix._internal.utils import Omittable  # retejo has its own, but the sentinel shape is the same
 
 
-@dataclass
-class UserDto:
-    first_name: str
-    last_name: str
-    registered_at: datetime
-
-
-class Factory(Protocol):
+# `retejo.core.markers.BaseMarker`: a marker is an ABC instance with a `name`
+# class attribute; the name becomes the first key of the field path.
+class BaseMarker(ABC):
     __slots__ = ()
 
-    @overload
-    def load(self, data: Any, tp: type, /) -> Any: ...
-
-    def load(self, data: Any, tp: Any, /) -> Any: ...
-
-    @overload
-    def dump(self, data: Any, tp: type | None = None, /) -> Any: ...
-
-    def dump(self, data: Any, tp: Any | None = None, /) -> Any: ...
+    name: ClassVar[str]
 
 
-class AdaptixFactory(Factory):
-    __slots__ = ("_retort",)
+class QueryParamMarker(BaseMarker):
+    __slots__ = ()
 
-    def __init__(self, retort: Retort) -> None:
-        self._retort = retort
-
-    def load(self, data: Any, tp: Any, /) -> Any:
-        return self._retort.load(data, tp)
-
-    def dump(self, data: Any, tp: Any | None = None, /) -> Any:
-        return self._retort.dump(data, tp)
+    name = "QueryParam"
 
 
-def build_factory() -> AdaptixFactory:
-    return AdaptixFactory(
-        Retort(
-            recipe=[
-                name_mapping(UserDto, map={"first_name": "firstName", "last_name": "lastName", "registered_at": "registeredAt"}),
-                loader(datetime, lambda value: datetime.fromisoformat(value)),
-            ],
-        ),
+class HeaderMarker(BaseMarker):
+    __slots__ = ()
+
+    name = "Header"
+
+
+class BodyMarker(BaseMarker):
+    __slots__ = ()
+
+    name = "Body"
+
+
+class HttpMethod:
+    """Base class of all request methods (as `retejo.core.entities.Method`)"""
+
+
+_MarkerValueT = TypeVar("_MarkerValueT")
+QueryParam: TypeAlias = Annotated[_MarkerValueT, QueryParamMarker()]
+Header: TypeAlias = Annotated[_MarkerValueT, HeaderMarker()]
+Body: TypeAlias = Annotated[_MarkerValueT, BodyMarker()]
+
+
+def get_marker(tp: Any) -> Optional[BaseMarker]:
+    """Find a marker instance among the annotations of a type hint"""
+    if typing.get_origin(tp) is Annotated:
+        for arg in typing.get_args(tp)[1:]:
+            if isinstance(arg, BaseMarker):
+                return arg
+    return None
+
+
+def is_omittable_tp(tp: Any) -> bool:
+    # `Omitted` may hide deep inside the hint: `Header[Omittable[str]]` is
+    # `Annotated[Union[str, Omitted], HeaderMarker()]`, so the check recurses
+    origin = typing.get_origin(tp)
+    if origin is Annotated:
+        return any(is_omittable_tp(arg) for arg in typing.get_args(tp))
+    if origin is Union:
+        return any(arg is Omitted for arg in typing.get_args(tp))
+    return False
+
+
+def is_not_omitted(value: Any) -> bool:
+    return not isinstance(value, Omitted)
+
+
+# 2. The "real" omitted provider (as `retejo._internal.providers.omitted`):
+# a custom sieves maker that drops `Omittable` fields holding `Omitted`
+# from the dumped data, in addition to the builtin `omit_default` sieves.
+class OmittedSievesMaker(BuiltinSievesMaker):
+    def make_sieves(
+        self,
+        mediator: Mediator[Any],
+        request: Any,
+        paths_to_leaves: Any,
+    ) -> PathsTo[Sieve]:
+        schema = provide_schema(SievesOverlay, mediator, request.loc_stack)
+        result = {}
+        for path, leaf in paths_to_leaves.items():
+            if isinstance(leaf, OutFieldCrown):
+                field = request.shape.fields_dict[leaf.id]
+                if is_omittable_tp(field.type) or (
+                    field.default != NoDefault() and apply_lsc(mediator, request, schema.omit_default, field)
+                ):
+                    result[path] = self._create_sieve(field)
+        return result
+
+    def _create_sieve(self, field: Any) -> Sieve:
+        if is_omittable_tp(field.type):
+            return lambda obj, value=None: is_not_omitted(obj)
+        return super()._create_sieve(field)
+
+
+class OmittedProvider(BuiltinNameLayoutProvider):
+    def __init__(self) -> None:
+        super().__init__(
+            sieves_maker=OmittedSievesMaker(),
+            structure_maker=BuiltinStructureMaker(),
+            extra_move_maker=BuiltinExtraMoveAndPoliciesMaker(),
+            extra_policies_maker=BuiltinExtraMoveAndPoliciesMaker(),
+        )
+
+
+def omitted_provider() -> Provider:
+    return OmittedProvider()
+
+
+# 1. The marker-based structure maker (as `retejo.marker_tools.MarkerFieldPathMaker`):
+# every field of a method must carry a marker, and the field is placed under
+# `marker.name` instead of its own name.
+class MarkerStructureMaker(BuiltinStructureMaker):
+    def _map_fields(
+        self,
+        mediator: Any,
+        request: Any,
+        schema: Any,
+        extra_move: Any,
+    ):
+        for field, path in super()._map_fields(
+            mediator=mediator,
+            request=request,
+            schema=schema,
+            extra_move=extra_move,
+        ):
+            if path is None:
+                yield field, path
+                continue
+            marker = get_marker(field.type)
+            if marker is None:
+                raise ValueError(f"Field {field.id!r} of a method must be marked")
+            key_path: KeyPath = (marker.name, *path)
+            yield field, key_path
+
+
+class MethodProvider(BuiltinNameLayoutProvider):
+    def __init__(self) -> None:
+        super().__init__(
+            sieves_maker=OmittedSievesMaker(),
+            structure_maker=MarkerStructureMaker(),
+            extra_move_maker=BuiltinExtraMoveAndPoliciesMaker(),
+            extra_policies_maker=BuiltinExtraMoveAndPoliciesMaker(),
+        )
+
+
+def method_provider() -> Provider:
+    # As in `retejo.core.method_provider`: the layout provider is bound to
+    # method subclasses, loading treats `Omitted` as a sentinel value and the
+    # omitted provider applies the sieves on dumping.
+    return ConcatProvider(
+        bound(OriginSubclassLSC(HttpMethod), MethodProvider()),
+        as_sentinel(Omitted),
+        omitted_provider(),
     )
 
 
-RAW_PAYLOAD = {
-    "firstName": "Ivan",
-    "lastName": "Kirpichnikov",
-    "registeredAt": "2024-05-01T12:00:00",
-}
+# 3. `ForMarkerLocStackChecker` (as `retejo._internal.predicates.for_marker`):
+# matches loc stacks whose field type is annotated with the given marker
+# class, combined with an inner predicate.
+class ForMarkerLocStackChecker(LocStackChecker):
+    def __init__(
+        self,
+        loc_stack_checker: LocStackChecker,
+        marker: type[BaseMarker],
+    ) -> None:
+        self.marker = marker
+        self.loc_stack_checker = loc_stack_checker
+
+    def check_loc_stack(self, mediator: Any, loc_stack: LocStack[FieldLoc]) -> bool:
+        try:
+            find_owner_with_field(loc_stack)
+        except ValueError:
+            return False
+        _, field_loc = find_owner_with_field(loc_stack)
+        marker = get_marker(field_loc.type)
+        if marker is None or type(marker) is not self.marker:
+            return False
+        return self.loc_stack_checker.check_loc_stack(mediator, loc_stack)
 
 
-def test_factory_loads_with_configured_retort():
-    assert build_factory().load(RAW_PAYLOAD, UserDto) == UserDto(
-        first_name="Ivan",
-        last_name="Kirpichnikov",
-        registered_at=datetime.fromisoformat("2024-05-01T12:00:00"),
+def for_marker(marker: type[BaseMarker], predicate: Any = P.ANY) -> LocStackChecker:
+    return ForMarkerLocStackChecker(
+        marker=marker,
+        loc_stack_checker=create_loc_stack_checker(predicate),
     )
 
 
-def test_factory_dumps_with_configured_retort():
-    user = UserDto("Ivan", "Kirpichnikov", datetime(2024, 5, 1, 12, 0, tzinfo=timezone.utc))
-    dumped = build_factory().dump(user, UserDto)
-    assert dumped["registeredAt"].startswith("2024-05-01T12:00:00")
+@dataclass(frozen=True)
+class SendMessage(HttpMethod):
+    chat_id: QueryParam[int]
+    text: Body[str]
+    # query parameters may be absent, but then they are dumped as `null`
+    disable_notification: QueryParam[Optional[bool]] = None
+    # omitted from the request entirely when the value is `Omitted`
+    idempotency_key: Header[Omittable[str]] = Omitted()
 
 
-def test_factory_is_swappable_with_plain_retort():
-    # The protocol accepts any retort-shaped object; a bare Retort works too
-    plain: Factory = AdaptixFactory(Retort())
-    user = UserDto("Ivan", "Kirpichnikov", datetime(2024, 5, 1, 12, 0, tzinfo=timezone.utc))
-    dumped = plain.dump(user)
-    assert dumped == {"first_name": "Ivan", "last_name": "Kirpichnikov", "registered_at": "2024-05-01T12:00:00+00:00"}
+retort = Retort(recipe=[method_provider()])
 
 
-def test_factory_with_field_level_recipe():
-    retort = Retort(recipe=[loader(P[UserDto].first_name, lambda value: value.capitalize())])
-    factory: Factory = AdaptixFactory(retort)
-    assert factory.load(
-        {"first_name": "ivan", "last_name": "K", "registered_at": "2024-05-01T12:00:00+00:00"},
-        UserDto,
-    ) == UserDto(
-        first_name="Ivan",
-        last_name="K",
-        registered_at=datetime.fromisoformat("2024-05-01T12:00:00+00:00"),
+def test_method_fields_are_split_by_markers():
+    dumped = retort.dump(
+        SendMessage(chat_id=42, text="hello"),
+        SendMessage,
+    )
+    # marked fields are grouped under their marker names; the section of a
+    # fully omitted field is an empty dict (the sieves drop the field, but
+    # the branch of the crown stays)
+    assert dumped["QueryParam"] == {"chat_id": 42, "disable_notification": None}
+    assert dumped["Body"] == {"text": "hello"}
+    assert dumped["Header"] == {}
+
+
+def test_omitted_field_is_not_dumped():
+    # `Omitted` values of `Omittable` fields do not reach the request at all,
+    # unlike regular `None` values of other fields
+    dumped = retort.dump(
+        SendMessage(chat_id=42, text="hello", idempotency_key=Omitted()),
+        SendMessage,
+    )
+    assert dumped["QueryParam"] == {"chat_id": 42, "disable_notification": None}
+    assert dumped["Body"] == {"text": "hello"}
+    assert dumped["Header"] == {}
+    dumped = retort.dump(
+        SendMessage(chat_id=42, text="hello", idempotency_key="key-1"),
+        SendMessage,
+    )
+    assert dumped["Header"] == {"idempotency_key": "key-1"}
+
+
+def test_sentinel_roundtrip():
+    # `as_sentinel(Omitted)` has no dumper of its own: the dumping side is
+    # fully handled by the omitted sieves above, so a dumped payload can be
+    # loaded back with the same values (the omitted key falls back to the
+    # field default = sentinel), and an explicit `None` stays `None`
+    dumped = retort.dump(
+        SendMessage(chat_id=42, text="hello", disable_notification=None),
+        SendMessage,
+    )
+    assert retort.load(dumped, SendMessage) == SendMessage(
+        chat_id=42,
+        text="hello",
+        disable_notification=None,
+        idempotency_key=Omitted(),
     )
 
 
-def test_factory_propagates_load_errors():
-    raises_exc(
-        AggregateLoadError(
-            f"while loading model <class '{UserDto.__module__}.UserDto'>",
-            [
-                with_trail(TypeLoadError(str, 1), ["firstName"]),
-                with_trail(TypeLoadError(str, 2), ["lastName"]),
-                with_trail(ValueError("Invalid isoformat string: 'not-a-date'"), ["registeredAt"]),
-            ],
-        ),
-        lambda: build_factory().load({"firstName": 1, "lastName": 2, "registeredAt": "not-a-date"}, UserDto),
+def test_marker_bound_dumper_fires_on_every_marked_field():
+    # `for_marker`-bound recipes apply to all fields of the marker at once.
+    # The default `Chain.FIRST` is required: with `Chain.LAST` the dumper
+    # would fire at every matching location of the loc stack (model, field,
+    # union member) and prefix the value repeatedly
+    retort_with_dumper = retort.extend(
+        recipe=[
+            dumper(
+                for_marker(HeaderMarker),
+                lambda key: f"Bearer {key}",
+            ),
+        ],
     )
+    dumped = retort_with_dumper.dump(
+        SendMessage(chat_id=42, text="hello", idempotency_key="key-1"),
+        SendMessage,
+    )
+    assert dumped["Header"] == {"idempotency_key": "Bearer key-1"}
+    # unmarked sections are left untouched
+    assert dumped["QueryParam"] == {"chat_id": 42, "disable_notification": None}
+
+
+def test_unmarked_field_breaks_method_dump():
+    @dataclass(frozen=True)
+    class BrokenMethod(HttpMethod):
+        chat_id: int  # no marker
+
+    # The structure maker refuses to lay out fields without markers:
+    # a silent fallback would send malformed requests
+    with pytest.raises(ValueError, match="must be marked"):
+        Retort(recipe=[method_provider()]).dump(BrokenMethod(chat_id=1), BrokenMethod)
