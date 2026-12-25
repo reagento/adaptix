@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, List, Optional
 
-from adaptix import P, Retort
+from adaptix import P, Retort, loader
 from adaptix.conversion import get_converter, link_function
 
 
@@ -69,8 +69,6 @@ def test_factory_accepts_custom_recipe():
     @dataclass
     class Slug:
         value: str
-
-    from adaptix import P, loader
 
     slug = load_model(
         {"value": "Hello World"},

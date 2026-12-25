@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from typing import Any, List, NamedTuple
 from uuid import UUID
 
-import pytest
+from tests_helpers import raises_exc
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
 class User(NamedTuple):
@@ -73,6 +73,10 @@ def test_adapter_protocol_matches_jobify_usage():
 
 
 def test_missing_field_raises():
-    with pytest.raises(AggregateLoadError) as exc_info:
-        Retort().load({"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"}, User)
-    assert any("created_at" in str(error) for error in exc_info.value.exceptions)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{User.__module__}.User'>",
+            [NoRequiredFieldsLoadError({"created_at"}, {"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"})],
+        ),
+        lambda: Retort().load({"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"}, User),
+    )

@@ -9,10 +9,10 @@ sections (db, auth, tracing, server) without any custom recipes.
 from dataclasses import dataclass
 from typing import Optional
 
-import pytest
+from tests_helpers import raises_exc
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
 @dataclass(slots=True, kw_only=True)
@@ -82,9 +82,14 @@ def test_kw_only_construction_roundtrips_through_dump():
 
 
 def test_missing_required_section_raises():
-    with pytest.raises(AggregateLoadError) as exc_info:
-        Retort().load({"db": TOML_LIKE["db"]}, Config)
-    assert any("web_auth" in str(error) for error in exc_info.value.exceptions)
+    partial = {"db": TOML_LIKE["db"]}
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{Config.__module__}.Config'>",
+            [NoRequiredFieldsLoadError({"web_auth", "server", "tracing"}, partial)],
+        ),
+        lambda: Retort().load(partial, Config),
+    )
 
 
 def test_unknown_section_is_ignored_by_default():

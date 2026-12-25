@@ -10,10 +10,10 @@ dataclass fields and adaptix simply ignores them.
 from dataclasses import dataclass
 from typing import Dict
 
-import pytest
+from tests_helpers import raises_exc
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
 @dataclass
@@ -153,9 +153,13 @@ def test_unannotated_class_attributes_are_not_fields():
 
 def test_missing_nested_section_raises():
     broken = {k: v for k, v in TOML_LIKE.items() if k != "starve"}
-    with pytest.raises(AggregateLoadError) as exc_info:
-        load_config(broken)
-    assert any("starve" in str(error) for error in exc_info.value.exceptions)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{Config.__module__}.Config'>",
+            [NoRequiredFieldsLoadError({"starve"}, broken)],
+        ),
+        lambda: load_config(broken),
+    )
 
 
 def test_roundtrip_dump_keeps_numeric_values():

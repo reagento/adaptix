@@ -8,12 +8,11 @@ that adaptix leaves as ``None`` when the config omits them.
 
 from typing import Optional
 
-import pytest
 from sqlalchemy import URL
 from tests_helpers import raises_exc, with_trail
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError, TypeLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError, TypeLoadError
 
 
 class DatabaseConfigPart:
@@ -101,9 +100,13 @@ def test_redis_with_credentials_renders_full_dsn():
 
 
 def test_missing_required_host_raises():
-    with pytest.raises(AggregateLoadError) as exc_info:
-        Retort().load({"port": 5432, "username": "u", "password": "p", "database": "d"}, DatabaseConfigPart)
-    assert any("host" in str(error) for error in exc_info.value.exceptions)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{DatabaseConfigPart.__module__}.DatabaseConfigPart'>",
+            [NoRequiredFieldsLoadError({"host"}, {"port": 5432, "username": "u", "password": "p", "database": "d"})],
+        ),
+        lambda: Retort().load({"port": 5432, "username": "u", "password": "p", "database": "d"}, DatabaseConfigPart),
+    )
 
 
 def test_wrong_port_type_raises():

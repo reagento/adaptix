@@ -11,9 +11,10 @@ from dataclasses import dataclass
 from typing import Dict, Optional
 
 import pytest
+from tests_helpers import raises_exc
 
 from adaptix import Retort
-from adaptix.load_error import AggregateLoadError
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -95,9 +96,13 @@ def test_pool_cap_helper_divides_across_workers():
 
 def test_missing_section_raises():
     broken = {k: v for k, v in TOML_LIKE.items() if k != "superuser"}
-    with pytest.raises(AggregateLoadError) as exc_info:
-        Retort().load(broken, Config)
-    assert any("superuser" in str(error) for error in exc_info.value.exceptions)
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{Config.__module__}.Config'>",
+            [NoRequiredFieldsLoadError({"superuser"}, broken)],
+        ),
+        lambda: Retort().load(broken, Config),
+    )
 
 
 def test_dump_reconstructs_identical_payload():

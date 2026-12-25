@@ -10,7 +10,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol, overload
 
+from tests_helpers import raises_exc, with_trail
+
 from adaptix import P, Retort, loader, name_mapping
+from adaptix.load_error import AggregateLoadError, TypeLoadError
 
 
 @dataclass
@@ -93,10 +96,6 @@ def test_factory_with_field_level_recipe():
 
 
 def test_factory_propagates_load_errors():
-    from tests_helpers import raises_exc, with_trail
-
-    from adaptix.load_error import AggregateLoadError, TypeLoadError
-
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{UserDto.__module__}.UserDto'>",
