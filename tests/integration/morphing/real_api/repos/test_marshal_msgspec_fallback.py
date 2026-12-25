@@ -82,7 +82,10 @@ def test_msgpack_encoding_roundtrip():
     decoder = msgspec.msgpack.Decoder()
     payload = {
         "task": Task(
-            "write tests", done=False, priority=Priority.HIGH, created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            "write tests",
+            done=False,
+            priority=Priority.HIGH,
+            created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
         ),
     }
     raw = encoder.encode(payload)
