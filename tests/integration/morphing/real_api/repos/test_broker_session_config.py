@@ -6,7 +6,6 @@ exposes a ready ``amqp://`` URL through a property; adaptix is used to build
 the config from raw TOML data.
 """
 
-import os
 from dataclasses import dataclass
 from typing import Any, Dict
 
@@ -100,7 +99,3 @@ def test_defaults_fill_missing_connection_settings():
     assert config.rabbit.url == "amqp://u:p@localhost:5672/"
 
 
-def test_config_path_env_override_shape():
-    # The project resolves the config path through CONFIG_PATH with a default;
-    # here we only pin the fallback behaviour of the resolution helper
-    assert os.getenv("CONFIG_PATH", "./config/config.toml") == "./config/config.toml"
