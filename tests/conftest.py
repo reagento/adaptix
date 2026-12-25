@@ -14,17 +14,12 @@ from adaptix._internal.feature_requirement import (
     HAS_SQLALCHEMY_PKG,
 )
 
-
-def _build_requirement_by_name() -> dict[str, feature_requirement.Requirement]:
-    """Collect all `HAS_*` requirements of the `feature_requirement` module."""
-    return {
-        name: requirement
-        for name, requirement in vars(feature_requirement).items()
-        if name.startswith("HAS_") and isinstance(requirement, feature_requirement.Requirement)
-    }
-
-
-REQUIREMENT_BY_NAME = _build_requirement_by_name()
+# Collect all `HAS_*` requirements of the `feature_requirement` module
+REQUIREMENT_BY_NAME = {
+    name: requirement
+    for name, requirement in vars(feature_requirement).items()
+    if name.startswith("HAS_") and isinstance(requirement, feature_requirement.Requirement)
+}
 
 
 def pytest_ignore_collect(collection_path, config):
