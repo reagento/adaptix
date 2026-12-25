@@ -2,13 +2,18 @@
 # Declarative config loading on top of adaptix. Keeps two shared base retorts:
 # a FAST one (`DebugTrail.DISABLE`) for the happy path and a lazy RICH one
 # (`DebugTrail.ALL`) that re-plays the load to produce trailed errors.
+# dature validators are adaptix `validator` providers: a collection-wide
+# predicate builds an `AggregateLoadError` out of per-element
+# `ValidationLoadError`s trailed by the element index.
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import List
 
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import DebugTrail, Retort, dumper, loader
-from adaptix.load_error import AggregateLoadError
+from adaptix import DebugTrail, P, Retort, dumper, loader, validator
+from adaptix.load_error import AggregateLoadError, ValidationLoadError
+from adaptix.struct_trail import append_trail, render_trail_as_note
 
 
 def int_from_string(value):
@@ -51,9 +56,7 @@ STRING_VALUE_LOADERS = (
     loader(timedelta, timedelta_from_string),
 )
 
-DEFAULT_DUMPERS = (
-    dumper(timedelta, timedelta_to_string),
-)
+DEFAULT_DUMPERS = (dumper(timedelta, timedelta_to_string),)
 
 
 @dataclass(frozen=True)
@@ -136,3 +139,80 @@ def test_rich_retort_replays_failed_load():
 def test_dump_config_uses_default_dumpers():
     dumped = dual_retort._fast.dump(ServerConfig(8080, timedelta(minutes=5), 4))
     assert dumped == {"port": 8080, "timeout": "300s", "workers": 4}
+
+
+@dataclass(frozen=True)
+class ClusterConfig:
+    endpoints: List[str]
+
+
+# dature's `V.each(...)` predicate: the whole collection must pass the inner
+# predicate, the error aggregates per-element failures trailed by the index
+@dataclass(frozen=True)
+class PortPredicate:
+    def get_validator_func(self):
+        def port_in_range(value: str) -> bool:
+            return value.isdigit() and 0 < int(value) < 65536
+
+        return port_in_range
+
+    def get_error_message(self) -> str:
+        return "port is out of range"
+
+
+def make_each_provider(location, inner, error_message: str):
+    inner_func = inner.get_validator_func()
+
+    def all_pass(val) -> bool:
+        return all(inner_func(elem) for elem in val)
+
+    def build_error(val) -> AggregateLoadError:
+        sub_errors: list[ValidationLoadError] = []
+        for idx, elem in enumerate(val):
+            if not inner_func(elem):
+                sub = ValidationLoadError(inner.get_error_message(), elem)
+                append_trail(sub, idx)
+                sub_errors.append(render_trail_as_note(sub))
+        return AggregateLoadError(error_message, tuple(sub_errors))
+
+    return validator(location, all_pass, build_error)
+
+
+VALIDATED_RETORT = BASE_RICH.extend(
+    recipe=[
+        make_each_provider(
+            P[ClusterConfig].endpoints,
+            PortPredicate(),
+            "each endpoint must contain a valid port",
+        ),
+    ],
+)
+
+
+def test_each_validator_passes_on_valid_collection():
+    assert VALIDATED_RETORT.load({"endpoints": ["8080", "9090"]}, ClusterConfig) == ClusterConfig(
+        endpoints=["8080", "9090"],
+    )
+
+
+def test_each_validator_aggregates_errors_trailed_by_index():
+    # every bad element produces its own `ValidationLoadError` trailed
+    # by the element index, and they are aggregated into one error
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{ClusterConfig.__module__}.ClusterConfig'>",
+            [
+                with_trail(
+                    AggregateLoadError(
+                        "each endpoint must contain a valid port",
+                        [
+                            with_trail(ValidationLoadError("port is out of range", "99999999"), [1]),
+                            with_trail(ValidationLoadError("port is out of range", "abc"), [2]),
+                        ],
+                    ),
+                    ["endpoints"],
+                ),
+            ],
+        ),
+        lambda: VALIDATED_RETORT.load({"endpoints": ["8080", "99999999", "abc"]}, ClusterConfig),
+    )

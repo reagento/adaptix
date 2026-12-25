@@ -4,12 +4,15 @@
 The library models payment webhooks (`Update`) and API responses with plain
 dataclasses that use camelCase field names, enums for statuses and currency
 codes, and loads the whole webhook body as `list[Update]`.
+The API client session builds a shared retort that skips private fields and
+renames the reserved `with` field, and every response type assembles itself
+through a cascading `from_json` with its own retort.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from tests_helpers import raises_exc, with_trail
 
@@ -238,3 +241,61 @@ def test_order_amount_response_with_field_loader():
         status="SUCCESS",
         data=OrderAmount(total_amount=42),
     )
+
+
+def test_shared_client_retort_skips_private_fields_and_renames_with():
+    # the client session builds one retort for all types:
+    # private fields are never dumped, and the reserved `with` field is renamed
+    @dataclass
+    class TransferRequest:
+        merchant_id: int
+        _with: Optional[str] = None  # `with` is a reserved word in the API
+        _internal_token: Optional[str] = None
+
+    retort = Retort(
+        recipe=[
+            name_mapping(skip="__.*"),
+            name_mapping(map={"_with": "with"}),
+        ],
+    )
+    request = TransferRequest(merchant_id=123, _with="recipient", _internal_token="secret")  # noqa: S106 - test fixture
+    assert retort.dump(request, TransferRequest) == {"merchant_id": 123, "with": "recipient"}
+
+
+def test_nested_response_is_assembled_through_cascading_from_json():
+    # every response type has its own retort in `from_json`,
+    # the outer response delegates the nested model to the inner one
+    @dataclass
+    class OrderPreview:
+        id: str
+        amount: int
+
+        @classmethod
+        def from_json(cls, data: Dict[str, Any]) -> "OrderPreview":
+            return Retort(recipe=[loader(P[OrderPreview].id, lambda value: str(value))]).load(data, cls)
+
+    @dataclass
+    class GetPreviewResponse:
+        success: bool
+        result: Optional[OrderPreview] = field(default=None)
+
+        @classmethod
+        def from_json(cls, data: Dict[str, Any]) -> "GetPreviewResponse":
+            return Retort(
+                recipe=[
+                    loader(
+                        P[GetPreviewResponse].result,
+                        lambda value: OrderPreview.from_json(value) if value else None,
+                    ),
+                ],
+            ).load(data, cls)
+
+    # the nested model's field loader (int id to str) runs through the cascade
+    assert GetPreviewResponse.from_json(
+        {"success": True, "result": {"id": 123456, "amount": 500}},
+    ) == GetPreviewResponse(
+        success=True,
+        result=OrderPreview(id="123456", amount=500),
+    )
+    # a null nested model stays null
+    assert GetPreviewResponse.from_json({"success": True, "result": None}) == GetPreviewResponse(success=True)

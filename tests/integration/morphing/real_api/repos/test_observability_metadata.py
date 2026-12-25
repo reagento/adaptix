@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import JSON, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from adaptix import Retort
+from adaptix import Retort, name_mapping
 from adaptix.integrations.sqlalchemy import AdaptixJSON
 
 # Union discrimination: `TelInterfaceMeta` has an explicit Literal discriminator
@@ -81,7 +81,10 @@ def test_store_and_load_typed_metadata(engine):
                     product_kind="raw",
                     elevation_deg=32.0,
                 ),
-                process=ProcessContext(pipeline="reduce", started_at=datetime(2024, 6, 2, 0, 0, 0, tzinfo=timezone.utc)),
+                process=ProcessContext(
+                    pipeline="reduce",
+                    started_at=datetime(2024, 6, 2, 0, 0, 0, tzinfo=timezone.utc),
+                ),
             ),
         )
         session.commit()
@@ -139,3 +142,48 @@ def test_null_values_pass_through():
     json_type = adaptix_json_type(ProcessContext)
     assert json_type.process_bind_param(None, None) is None
     assert json_type.process_result_value(None, None) is None
+
+
+# The API layer renames internal model fields to shorter API names,
+# so `source_uri` (the tolteca_v2 field name) is exposed as `source`.
+@dataclass
+class SourceInfoModel:
+    source_uri: str  # FileLoc - file:// URI
+    interface: str  # Interface ID (toltec0, toltec1, etc.)
+    roach: Optional[int]  # Roach number
+    master: Optional[str] = None  # Master type - optional for tolteca_v2 compatibility
+
+
+api_retort = Retort(
+    recipe=[
+        name_mapping(
+            SourceInfoModel,  # Apply mapping only to SourceInfoModel
+            map={
+                "source_uri": "source",  # Map internal name to API name
+            },
+        ),
+    ],
+)
+
+
+def test_internal_field_is_loaded_from_api_name():
+    info = api_retort.load(
+        {"source": "file://tcs-123456-0-0", "interface": "toltec0", "roach": 3, "master": "tcs"},
+        SourceInfoModel,
+    )
+    assert info == SourceInfoModel(source_uri="file://tcs-123456-0-0", interface="toltec0", roach=3, master="tcs")
+
+
+def test_dump_uses_api_name():
+    dumped = api_retort.dump(
+        SourceInfoModel(source_uri="file://ics-654321-0-0", interface="toltec1", roach=None, master=None),
+        SourceInfoModel,
+    )
+    assert dumped == {
+        "source": "file://ics-654321-0-0",
+        "interface": "toltec1",
+        "roach": None,
+        "master": None,
+    }
+    # The internal name is not used on the API side
+    assert "source_uri" not in dumped

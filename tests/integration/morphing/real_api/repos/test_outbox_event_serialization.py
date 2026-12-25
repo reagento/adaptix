@@ -8,6 +8,7 @@ from typing import Optional
 from uuid import UUID
 
 from adaptix import Retort, dumper
+from adaptix.conversion import coercer, get_converter
 
 # Retort that converts `UUID` to string and `datetime` to ISO format.
 # In the original project it also feeds an outbox message serialization.
@@ -101,3 +102,39 @@ def test_dumped_events_are_json_serializable():
     # The whole point of the outbox: everything must end up in a JSON column
     for event in (QUESTION_ASKED, ANSWER_CHECKED):
         assert isinstance(json.dumps(event_retort.dump(event)), str)
+
+
+# Vector search results come from Chroma, where every field is a plain value,
+# and are mapped into a frozen domain model with `get_converter` + `coercer`.
+@dataclass(frozen=True, slots=True)
+class RawSearchResult:
+    chunk_id: str  # raw string from document metadata
+    content: str
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
+class VectorSearchResult:
+    chunk_id: UUID
+    content: str
+    score: float
+
+
+_to_domain = get_converter(
+    RawSearchResult,
+    VectorSearchResult,
+    recipe=[
+        coercer(str, UUID, UUID),  # chunk_id: str -> UUID
+    ],
+)
+
+
+def test_raw_vector_search_result_is_converted_into_domain_model():
+    domain = _to_domain(RawSearchResult(chunk_id="7ba7b810-9dad-11d1-80b4-00c04fd430c8", content="chunk", score=0.75))
+    assert domain == VectorSearchResult(
+        chunk_id=UUID("7ba7b810-9dad-11d1-80b4-00c04fd430c8"),
+        content="chunk",
+        score=0.75,
+    )
+    # Only the annotated `str -> UUID` pair is coerced, everything else is matched by name
+    assert domain.chunk_id == UUID("7ba7b810-9dad-11d1-80b4-00c04fd430c8")

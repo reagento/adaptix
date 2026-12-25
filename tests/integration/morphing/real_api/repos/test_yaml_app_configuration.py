@@ -2,12 +2,13 @@
 # Online shop with FastAPI: the whole application configuration is loaded
 # section by section from a YAML file through `Retort(strict_coercion=False)`.
 # YAML values may be strings, so coercion is always relaxed.
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, Dict, List, Optional
 
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import Retort
+from adaptix import Retort, dumper, loader
 from adaptix.load_error import AggregateLoadError, ValueLoadError
 
 
@@ -31,10 +32,7 @@ class DatabaseConfig:
 
     @property
     def connection_str(self) -> str:
-        return (
-            f"{self.driver}://{self.username}:{self.password}"
-            f"@{self.host}:{self.port}/{self.db}"
-        )
+        return f"{self.driver}://{self.username}:{self.password}@{self.host}:{self.port}/{self.db}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,3 +182,103 @@ def test_invalid_section_raises():
         ),
         lambda: Configuration.from_raw(broken, app_retort),
     )
+
+
+# The same application also registers framework-level recipes (from
+# `app/infra/framework/adaptix.py`): aiogram media types are serialized
+# into plain dicts, and `CurrencyPair` is transferred as "USD:RUB" strings.
+# aiogram `MediaId`/`MediaAttachment` are replaced with local lookalikes,
+# the shape of the recipe is kept identical to the original.
+class Currency(StrEnum):
+    USD = "USD"
+    RUB = "RUB"
+    UAH = "UAH"
+
+
+@dataclass(frozen=True, slots=True)
+class MediaId:
+    file_id: str
+    file_unique_id: Optional[str]
+
+
+@dataclass(frozen=True, slots=True)
+class MediaAttachment:
+    type: str  # ContentType
+    url: Optional[str] = None
+    path: Optional[str] = None
+    file_id: Optional[MediaId] = None
+    use_pipe: bool = False
+    kwargs: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class CurrencyPair:
+    source: Currency
+    target: Currency
+
+
+def deserialize_pair(pair: str) -> CurrencyPair:
+    split = pair.split(":")
+    return CurrencyPair(source=Currency(split[0]), target=Currency(split[1]))
+
+
+def _serialize_media_id(media_id: Optional[MediaId]) -> Optional[Dict[str, Any]]:
+    if media_id is None:
+        return None
+    return {"file_id": media_id.file_id, "file_unique_id": media_id.file_unique_id}
+
+
+def _deserialize_media_id(data: Optional[Dict[str, Any]]) -> Optional[MediaId]:
+    if data is None:
+        return None
+    return MediaId(data["file_id"], data["file_unique_id"])
+
+
+framework_retort = Retort(
+    recipe=[
+        dumper(MediaId, _serialize_media_id),
+        loader(MediaId, _deserialize_media_id),
+        # The nested dumper must be called explicitly: adaptix does not
+        # re-dump already-morphed members of a manually built dict
+        dumper(
+            MediaAttachment,
+            lambda m: {
+                "type": m.type,
+                "url": m.url,
+                "path": m.path,
+                "file_id": _serialize_media_id(m.file_id),
+                "use_pipe": m.use_pipe,
+                "kwargs": m.kwargs,
+            },
+        ),
+        dumper(CurrencyPair, lambda pair: f"{pair.source.value}:{pair.target.value}"),
+        loader(CurrencyPair, deserialize_pair),
+    ],
+)
+
+
+def test_media_attachment_is_dumped_into_plain_dict():
+    dumped = framework_retort.dump(
+        MediaAttachment(type="photo", url="https://example.com/1.jpg", file_id=MediaId("file-id", "unique-id")),
+        MediaAttachment,
+    )
+    assert dumped == {
+        "type": "photo",
+        "url": "https://example.com/1.jpg",
+        "path": None,
+        "file_id": {"file_id": "file-id", "file_unique_id": "unique-id"},
+        "use_pipe": False,
+        "kwargs": {},
+    }
+    # `None` media id passes through the None-safe dumper
+    assert framework_retort.dump(None, Optional[MediaId]) is None
+    assert framework_retort.load({"file_id": "file-id", "file_unique_id": "unique-id"}, MediaId) == MediaId(
+        "file-id",
+        "unique-id",
+    )
+
+
+def test_currency_pair_roundtrip_through_string():
+    pair = CurrencyPair(source=Currency.USD, target=Currency.RUB)
+    assert framework_retort.dump(pair, CurrencyPair) == "USD:RUB"
+    assert framework_retort.load("USD:UAH", CurrencyPair) == CurrencyPair(source=Currency.USD, target=Currency.UAH)

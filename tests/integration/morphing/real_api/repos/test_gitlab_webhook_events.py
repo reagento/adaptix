@@ -6,7 +6,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 
-from adaptix import Chain, P, Retort, loader, name_mapping
+from tests_helpers import raises_exc
+
+from adaptix import Chain, ExtraSkip, P, Retort, loader, name_mapping
+from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
 @dataclass(frozen=True, slots=True)
@@ -537,3 +540,66 @@ def test_extract_labels_formats():
     assert extract_labels(["a", "b"]) == ["a", "b"]
     assert extract_labels([{"name": "a"}, {"title": "b"}]) == ["a", "b"]
     assert extract_labels([None, {"name": "  "}, 42]) == []
+
+
+# The REST API retort is a second, independent retort: unlike the webhook
+# retort above (which keeps unknown fields in `extra`), it silently skips
+# unknown fields, so new API fields never break old clients.
+@dataclass(frozen=True, slots=True)
+class MergeRequestSummary:
+    iid: int
+    title: str
+    state: str
+    # A list (or tuple) in `map` is a nested key path: the field is read
+    # from a nested object of the API response (`merge_request.merge_error`)
+    merge_error: Optional[str] = None
+    detailed_merge_status: Optional[str] = None
+
+
+gitlab_retort = Retort(
+    recipe=[
+        name_mapping(
+            MergeRequestSummary,
+            map={
+                "merge_error": ["merge_request", "merge_error"],
+                "detailed_merge_status": ["merge_request", "detailed_merge_status"],
+            },
+            extra_in=ExtraSkip(),  # Skip unknown fields from API
+        ),
+    ],
+)
+
+
+def test_nested_key_path_map_and_extra_skip():
+    summary = gitlab_retort.load(
+        {
+            "iid": 3,
+            "title": "t",
+            "state": "opened",
+            # Nested merge status block, as returned by a recent REST API
+            "merge_request": {"merge_error": "Rebase failed", "detailed_merge_status": "need_rebase"},
+            # Unknown top-level fields are silently dropped
+            "forceful_unknown_field": {"future": True},
+            "diverged_commits_count": 2,
+        },
+        MergeRequestSummary,
+    )
+    assert summary == MergeRequestSummary(
+        iid=3,
+        title="t",
+        state="opened",
+        merge_error="Rebase failed",
+        detailed_merge_status="need_rebase",
+    )
+
+
+def test_nested_fields_default_to_none_when_absent():
+    # When the nested object is absent, adaptix raises `NoRequiredFieldsLoadError`
+    # for the intermediate key: defaults of the target fields do not help
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{MergeRequestSummary.__module__}.MergeRequestSummary'>",
+            [NoRequiredFieldsLoadError({"merge_request"}, {"iid": 4, "title": "t", "state": "merged"})],
+        ),
+        lambda: gitlab_retort.load({"iid": 4, "title": "t", "state": "merged"}, MergeRequestSummary),
+    )
