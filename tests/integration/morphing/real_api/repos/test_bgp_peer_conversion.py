@@ -2,14 +2,16 @@
 # Network automation tool: converts BGP mesh DTOs into configuration models.
 # A duck-typed mapping adapter lets the retort load dataclasses straight from
 # arbitrary objects, and field name maps fix legacy names.
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, NewType, Optional
 
+import pytest
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import Chain, Retort, as_is_loader, loader, name_mapping
+from adaptix import Chain, P, ProviderNotFoundError, Retort, as_is_loader, loader, name_mapping
 from adaptix._internal.compat import CompatExceptionGroup
+from adaptix.conversion import allow_unlinked_optional, get_converter, link, link_constant, link_function
 
 ASN = NewType("ASN", int)
 
@@ -125,3 +127,95 @@ def test_invalid_field_produces_error():
         ),
         lambda: retort.load(SimpleNamespace(description="no asnum"), PeerOptions),
     )
+
+
+# The netbox storage converts API models into configuration models with
+# `get_converter` recipes: one source field can feed several targets, missing
+# fields get constants and optional links are confirmed with
+# `allow_unlinked_optional` (as in `annet/adapters/netbox/v37/storage.py`).
+@dataclass
+class ApiVrf:
+    description: Optional[str] = None
+
+
+@dataclass
+class ApiDevice:
+    name: str
+    status: str
+    vrf: Optional[ApiVrf] = None
+
+
+@dataclass
+class NetboxDevice:
+    hostname: str
+    fqdn: str
+    breed: str
+    # the API has no such field, the converter fills it with an empty list
+    interfaces: list = field(default_factory=list)
+    # a constant coming from the storage constructor
+    storage: Optional[str] = None
+    # optional and never linked: allowed by the policy below
+    notes: Optional[str] = None
+
+
+def get_device_breed(device: ApiDevice) -> str:
+    return device.status.upper()
+
+
+storage = object()  # the `Storage` instance shared by all converters
+
+device_converter = get_converter(
+    ApiDevice,
+    NetboxDevice,
+    recipe=[
+        # one source field feeds two target fields
+        link(P[ApiDevice].name, P[NetboxDevice].hostname),
+        link(P[ApiDevice].name, P[NetboxDevice].fqdn),
+        link_function(get_device_breed, P[NetboxDevice].breed),
+        link_constant(P[NetboxDevice].interfaces, factory=list),
+        link_constant(P[NetboxDevice].storage, value=storage),
+        # confirm that the optional `notes` may stay unlinked
+        allow_unlinked_optional(P[NetboxDevice].notes),
+    ],
+)
+
+
+def test_converter_links_one_field_into_several_targets():
+    device = device_converter(ApiDevice(name="router-1", status="active"))
+    assert device.hostname == "router-1"
+    assert device.fqdn == "router-1"
+
+
+def test_converter_fills_unavailable_fields_with_constants():
+    device = device_converter(ApiDevice(name="router-1", status="active"))
+    # `interfaces` is absent in the API model, the factory provides a fresh list
+    assert device.interfaces == []
+    # `storage` is the constant from the converter closure
+    assert device.storage is storage
+    assert device.breed == "ACTIVE"
+
+
+def test_allow_unlinked_optional_permits_unlinked_field():
+    # `notes` has no link at all; without `allow_unlinked_optional` the
+    # converter refuses to build, with the policy it falls back to the default
+    device = device_converter(ApiDevice(name="router-1", status="active"))
+    assert device.notes is None
+
+
+def test_unlinked_optional_field_requires_explicit_policy():
+    # Control: the same conversion without the policy fails at converter build time
+    # (the error message names the unlinked field and points at the policy)
+    with pytest.raises(ProviderNotFoundError) as exc_info:
+        get_converter(
+            ApiDevice,
+            NetboxDevice,
+            recipe=[
+                link(P[ApiDevice].name, P[NetboxDevice].hostname),
+                link(P[ApiDevice].name, P[NetboxDevice].fqdn),
+                link_function(get_device_breed, P[NetboxDevice].breed),
+                link_constant(P[NetboxDevice].interfaces, factory=list),
+                link_constant(P[NetboxDevice].storage, value=storage),
+            ],
+        )
+    assert "NetboxDevice.notes" in str(exc_info.value)
+    assert "allow_unlinked_optional" in str(exc_info.value)

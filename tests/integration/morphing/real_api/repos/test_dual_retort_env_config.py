@@ -5,15 +5,24 @@
 # dature validators are adaptix `validator` providers: a collection-wide
 # predicate builds an `AggregateLoadError` out of per-element
 # `ValidationLoadError`s trailed by the element index.
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import List
+from typing import List, TypedDict
 
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import DebugTrail, P, Retort, dumper, loader, validator
-from adaptix.load_error import AggregateLoadError, ValidationLoadError
-from adaptix.struct_trail import append_trail, render_trail_as_note
+from adaptix import DebugTrail, Mediator, P, Provider, Retort, dumper, loader, validator
+from adaptix._internal.morphing.model.crown_definitions import (
+    ExtraCollect,
+    ExtraForbid,
+    ExtraSaturate,
+    InpDictCrown,
+)
+from adaptix._internal.morphing.model.loader_provider import ModelLoaderProvider
+from adaptix._internal.morphing.request_cls import LoaderRequest
+from adaptix._internal.provider.request_checkers import AlwaysTrueRequestChecker
+from adaptix.load_error import AggregateLoadError, ExtraFieldsLoadError, ValidationLoadError
+from adaptix.struct_trail import append_trail, get_trail, render_trail_as_note
 
 
 def int_from_string(value):
@@ -216,3 +225,156 @@ def test_each_validator_aggregates_errors_trailed_by_index():
         ),
         lambda: VALIDATED_RETORT.load({"endpoints": ["8080", "99999999", "abc"]}, ClusterConfig),
     )
+
+
+# dature's `V.root(...)`: cross-field checks are wired as a plain
+# `validator(P[schema], func, message)` bound to the root of the model
+# (`create_root_validator_providers` in `dature/validators/base.py`).
+@dataclass(frozen=True)
+class MailConfig:
+    login: str
+    password: str
+
+
+ROOT_VALIDATED_RETORT = BASE_RICH.extend(
+    recipe=[
+        validator(
+            P[MailConfig],
+            lambda config: bool(config.password) or not config.login,
+            "password must not be empty",
+        ),
+    ],
+)
+
+
+def test_root_validator_passes_on_valid_config():
+    # the credentials are test fixtures, not real secrets
+    password = "secret"  # noqa: S105 - test fixture
+    assert ROOT_VALIDATED_RETORT.load({"login": "user", "password": password}, MailConfig) == MailConfig(
+        login="user",
+        password=password,
+    )
+
+
+def test_root_validator_rejects_cross_field_violation():
+    # the root validator receives the *loaded model*, not the raw mapping;
+    # the error is raised at the model location, so it carries an empty trail
+    raises_exc(
+        ValidationLoadError("password must not be empty", MailConfig(login="user", password="")),
+        lambda: ROOT_VALIDATED_RETORT.load({"login": "user", "password": ""}, MailConfig),
+    )
+
+
+# dature's TypedDict support (`dature/providers/typed_dict.py`): a custom
+# model loader provider rewrites the dict crown's extra policy — closed
+# TypedDicts forbid extra keys, open ones collect them into a nested dict.
+class TypedDictLayoutMixin:
+    def _fetch_name_layout(self, mediator: Mediator, request, shape):
+        layout = super()._fetch_name_layout(mediator, request, shape)
+        crown = layout.crown
+        if not isinstance(crown, InpDictCrown):
+            return layout
+        closed = getattr(request.last_loc.type, "__closed__", None)
+        if closed is True:
+            return replace(layout, crown=replace(crown, extra_policy=ExtraForbid()), extra_move=None)
+        if closed is False:
+
+            def saturate(obj, extra):
+                obj["extra"] = extra
+
+            return replace(
+                layout,
+                crown=replace(crown, extra_policy=ExtraCollect()),
+                extra_move=ExtraSaturate(saturate),
+            )
+        return layout
+
+
+class TypedDictModelLoaderProvider(TypedDictLayoutMixin, ModelLoaderProvider):
+    pass
+
+
+class ClosedCreds(TypedDict):
+    login: str
+    password: str
+
+
+# `typing_extensions`-style closed marker; the provider reads it from the class
+ClosedCreds.__closed__ = True
+
+
+class OpenCreds(TypedDict):
+    login: str
+
+
+OpenCreds.__closed__ = False
+
+TYPED_DICT_RETORT = Retort(recipe=[TypedDictModelLoaderProvider()])
+
+
+def test_closed_typed_dict_forbids_extra_keys():
+    # the builtin TypedDict loader silently drops extra keys, the provider
+    # turns closed TypedDicts into a hard error
+    assert TYPED_DICT_RETORT.load({"login": "a", "password": "b"}, ClosedCreds) == {
+        "login": "a",
+        "password": "b",
+    }
+    raises_exc(
+        AggregateLoadError(
+            f"while loading model <class '{ClosedCreds.__module__}.ClosedCreds'>",
+            [ExtraFieldsLoadError({"extra"}, {"login": "a", "password": "b", "extra": 1})],
+        ),
+        lambda: TYPED_DICT_RETORT.load({"login": "a", "password": "b", "extra": 1}, ClosedCreds),
+    )
+
+
+def test_open_typed_dict_collects_extra_keys():
+    # open TypedDicts gather all unmapped keys into the `extra` field
+    assert TYPED_DICT_RETORT.load({"login": "a", "other": 1, "x": 2}, OpenCreds) == {
+        "login": "a",
+        "extra": {"other": 1, "x": 2},
+    }
+
+
+# dature's alias support (`dature/providers/alias.py`): a custom provider
+# wraps the loader handler and rewrites the raw input keys before the
+# built-in model loader runs.
+class AliasProvider(Provider):
+    def __init__(self, field_mapping):
+        self._field_mapping = field_mapping
+
+    def _wrap_handler(self, mediator: Mediator, request):
+        next_handler = mediator.provide_from_next()
+        field_mapping = self._field_mapping
+
+        def aliased_handler(data):
+            if isinstance(data, dict):
+                data = {field_mapping.get(key, key): value for key, value in data.items()}
+            return next_handler(data)
+
+        return aliased_handler
+
+    def get_request_handlers(self):
+        return [(LoaderRequest, AlwaysTrueRequestChecker(), self._wrap_handler)]
+
+
+ALIASED_RETORT = BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS, AliasProvider({"worker_count": "workers"})])
+
+
+def test_alias_provider_renames_input_keys():
+    assert ALIASED_RETORT.load(
+        {"port": "8080", "timeout": "300s", "worker_count": "2"},
+        ServerConfig,
+    ) == ServerConfig(port=8080, timeout=timedelta(minutes=5), workers=2)
+
+
+def test_error_field_path_is_extracted_with_get_trail():
+    # dature walks the error tree with `get_trail` to build human-readable
+    # messages with the full field path
+    try:
+        BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS]).load(BROKEN_ENV_DATA, ServerConfig)
+    except AggregateLoadError as e:
+        sub_exception = e.exceptions[0]
+        assert list(get_trail(sub_exception)) == ["timeout"]
+    else:
+        raise AssertionError("load must fail")

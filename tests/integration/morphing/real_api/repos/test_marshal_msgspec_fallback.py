@@ -80,7 +80,11 @@ def test_unregister_removes_custom_hook():
 def test_msgpack_encoding_roundtrip():
     encoder = msgspec.msgpack.Encoder(enc_hook=encoder_hook)
     decoder = msgspec.msgpack.Decoder()
-    payload = {"task": Task("write tests", done=False, priority=Priority.HIGH, created_at=datetime(2024, 1, 1, tzinfo=timezone.utc))}
+    payload = {
+        "task": Task(
+            "write tests", done=False, priority=Priority.HIGH, created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        ),
+    }
     raw = encoder.encode(payload)
     decoded = decoder.decode(raw)
     assert decoded["task"]["title"] == "write tests"

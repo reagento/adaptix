@@ -8,12 +8,13 @@ pgbouncer pool across API workers.
 """
 
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 import pytest
 from tests_helpers import raises_exc
 
-from adaptix import Retort
+from adaptix import ExtraSkip, P, ProviderNotFoundError, Retort, loader, name_mapping
+from adaptix.conversion import coercer, get_converter, impl_converter
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
@@ -123,3 +124,119 @@ def test_dump_reconstructs_identical_payload():
     config = Retort().load(TOML_LIKE, Config)
     expected = {**TOML_LIKE, "server": {**TOML_LIKE["server"], "root_path": ""}}
     assert Retort().dump(config, Config) == expected
+
+
+# The exporter half of the project (`dreamteams_exporter/adapters/http/client.py`)
+# loads the main API responses with a dedicated retort: nested sub-objects are
+# flattened into `<field>_id` columns, extra API fields are skipped, and value
+# objects are converted into lists with `@impl_converter` coercers.
+
+
+@dataclass(frozen=True)
+class User:
+    # the wire shape nests the user inside `organizer`/`participant` sub-objects
+    organizer_id: Optional[str] = None
+    participant_id: Optional[str] = None
+    # the API sends many more fields, they are skipped
+    name: str = ""
+
+
+def _extract_id(payload: Optional[Dict[str, Any]]) -> Optional[str]:
+    if payload is None:
+        return None
+    return str(payload["id"])
+
+
+exporter_retort = Retort(
+    recipe=[
+        name_mapping(
+            User,
+            map={
+                "organizer_id": "organizer",
+                "participant_id": "participant",
+            },
+            extra_in=ExtraSkip(),
+        ),
+        loader(P[User].organizer_id, _extract_id),
+        loader(P[User].participant_id, _extract_id),
+        name_mapping(User, extra_in=ExtraSkip()),
+    ],
+)
+
+
+def test_nested_sub_object_is_flattened_into_id():
+    # the wire nests the user, the retort pulls `id` out of the sub-object
+    assert exporter_retort.load(
+        {"organizer": {"id": "org-1", "name": "Org"}, "participant": None, "name": "Ivan"},
+        User,
+    ) == User(organizer_id="org-1", participant_id=None, name="Ivan")
+
+
+def test_extra_api_fields_are_skipped():
+    # `extra_in=ExtraSkip()` drops every key that is not mapped to a field
+    assert exporter_retort.load({"organizer": None, "name": "Ivan", "unknown": 1}, User) == User(
+        name="Ivan",
+    )
+
+
+# `dreamteams/application/common/dto/application_form.py`: value objects
+# (subclasses of `list`) are converted into plain lists of models by an
+# `@impl_converter` recipe registered on the conversion function.
+class ApplicationFormFields(list):
+    """Value object: an ordered collection of form fields"""
+
+
+@dataclass(frozen=True)
+class FieldModel:
+    id: str
+    value: str
+
+
+@dataclass(frozen=True)
+class ApplicationForm:
+    """Domain entity carrying the value object (as in dreamteams)"""
+
+    id: str
+    fields: ApplicationFormFields
+
+
+@dataclass(frozen=True)
+class ApplicationFormModel:
+    id: str
+    fields: list[FieldModel]
+
+
+def _fields_to_models(fields: ApplicationFormFields) -> list[FieldModel]:
+    return [FieldModel(id=str(i), value=str(field)) for i, field in enumerate(fields)]
+
+
+@impl_converter(recipe=[coercer(ApplicationFormFields, list[FieldModel], func=_fields_to_models)])
+def to_application_form_model(form: ApplicationForm) -> ApplicationFormModel: ...
+
+
+def test_impl_converter_coerces_value_object_into_list():
+    # the coercer registered in the recipe converts the VO into a list of models;
+    # the recipe is looked up automatically when the converter is built
+    model = to_application_form_model(
+        ApplicationForm(id="form-1", fields=ApplicationFormFields(["a", "b"])),
+    )
+    assert model == ApplicationFormModel(
+        id="form-1",
+        fields=[FieldModel(id="0", value="a"), FieldModel(id="1", value="b")],
+    )
+
+
+def test_get_converter_does_not_see_module_level_impl_converter():
+    # Control: `get_converter` builds its own converter and does NOT pick up
+    # the recipe registered via `@impl_converter` on another function; the
+    # same coercer must be passed explicitly (as the project does in tests)
+    form = ApplicationFormFields(["a"])
+    with pytest.raises(ProviderNotFoundError) as exc_info:
+        get_converter(ApplicationFormFields, list[FieldModel])
+    assert "Cannot find" in str(exc_info.value)
+    converter = get_converter(
+        ApplicationFormFields,
+        list[FieldModel],
+        recipe=[coercer(ApplicationFormFields, list[FieldModel], func=_fields_to_models)],
+    )
+    assert converter(form) == [FieldModel(id="0", value="a")]

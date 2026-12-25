@@ -13,11 +13,11 @@
 import typing
 from abc import ABC
 from dataclasses import dataclass
-from typing import Annotated, Any, ClassVar, Optional, TypeAlias, TypeVar, Union
+from typing import Annotated, Any, ClassVar, Generic, List, Optional, TypeAlias, TypeVar, Union
 
 import pytest
 
-from adaptix import Mediator, Omitted, P, Provider, Retort, as_sentinel, bound, dumper
+from adaptix import Chain, Mediator, Omitted, P, Provider, Retort, as_sentinel, bound, dumper, name_mapping
 from adaptix._internal.model_tools.definitions import NoDefault
 from adaptix._internal.morphing.model.crown_definitions import OutFieldCrown, Sieve
 from adaptix._internal.morphing.name_layout.base import KeyPath, PathsTo
@@ -39,6 +39,8 @@ from adaptix._internal.provider.loc_stack_tools import find_owner_with_field
 from adaptix._internal.provider.location import FieldLoc
 from adaptix._internal.provider.overlay_schema import provide_schema
 from adaptix._internal.provider.provider_wrapper import ConcatProvider
+from adaptix._internal.type_tools.basic_utils import is_subclass_soft
+from adaptix._internal.type_tools.normalize_type import normalize_type
 from adaptix._internal.utils import Omittable  # retejo has its own, but the sentinel shape is the same
 
 
@@ -313,3 +315,73 @@ def test_unmarked_field_breaks_method_dump():
     # a silent fallback would send malformed requests
     with pytest.raises(ValueError, match="must be marked"):
         Retort(recipe=[method_provider()]).dump(BrokenMethod(chat_id=1), BrokenMethod)
+
+
+# 4. The response side (as `retejo.http.mapping_utils`): the HTTP client wraps
+# the raw response into an envelope `{"data": ..., "headers": ..., "cookies": ...}`
+# (`BaseClient._make_response_load_data`), and `mapping_response_data()` unwraps
+# the `data` section with two `name_mapping`s bound to loc-stack predicates.
+@dataclass(frozen=True)
+class SequenceResult(Generic[_MarkerValueT]):
+    """Base of result models wrapping a sequence (as `retejo.core.entities.SequenceResult`)"""
+
+    result: List[_MarkerValueT]
+
+
+# `retejo._internal.predicates.first_stack_element.FisrtStackElementChecker`:
+# matches loc stacks whose *first* (outermost) element is a subclass of the
+# given type. It is negated with `~` in the mapping below.
+class FirstStackElementChecker(LocStackChecker):
+    def __init__(self, tp: Any) -> None:
+        self._tp = normalize_type(tp).origin
+
+    def check_loc_stack(self, mediator: Any, loc_stack: LocStack[Any]) -> bool:
+        try:
+            first = normalize_type(loc_stack[0].type)
+        except ValueError:
+            return False
+        return is_subclass_soft(first.origin, self._tp)
+
+
+def mapping_response_data() -> Provider:
+    return ConcatProvider(
+        # a `SequenceResult` model takes its `result` field from the envelope's `data`
+        name_mapping(OriginSubclassLSC(SequenceResult), map={"result": "data"}, chain=Chain.LAST),
+        # any *plain* model (the first stack element is not a `SequenceResult`)
+        # takes its fields from the `data` section; the generated key (`...`)
+        # is the field name itself
+        name_mapping(map=[(~FirstStackElementChecker(SequenceResult), ("data", ...))], chain=Chain.LAST),
+    )
+
+
+response_retort = Retort(recipe=[mapping_response_data()])
+
+
+@dataclass(frozen=True)
+class Post:
+    id: int
+    title: str
+
+
+@dataclass(frozen=True)
+class PostList(SequenceResult[Post]):
+    pass
+
+
+def test_sequence_result_unwraps_the_data_section():
+    # the client loads the response into the envelope and the mapping pulls
+    # the `result` field out of `data`
+    assert response_retort.load(
+        {"data": [{"id": 1, "title": "t"}], "headers": {}, "cookies": {}},
+        PostList,
+    ) == PostList(result=[Post(id=1, title="t")])
+
+
+def test_plain_model_fields_come_from_the_data_section():
+    # a plain model has no `data`-mapped field of its own, so each of its
+    # fields is taken from `data/<field name>` (the negated first-element
+    # checker matched, the generated key is the field name)
+    assert response_retort.load(
+        {"data": {"id": 2, "title": "x"}, "headers": {}, "cookies": {}},
+        Post,
+    ) == Post(id=2, title="x")

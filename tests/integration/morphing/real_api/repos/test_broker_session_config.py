@@ -97,5 +97,3 @@ def test_defaults_fill_missing_connection_settings():
         trace=TraceConfig(otlp_endpoint="x"),
     )
     assert config.rabbit.url == "amqp://u:p@localhost:5672/"
-
-

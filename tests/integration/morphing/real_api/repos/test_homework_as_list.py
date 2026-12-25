@@ -92,10 +92,13 @@ def test_dump_home_task_as_list_with_numeric_bool():
 
 def test_legacy_home_task_roundtrip():
     home_task = HomeTask(title="Algebra", description="Solve", is_done=True)
-    assert home_task_to_list_retort.load(
-        home_task_to_list_retort.dump(home_task),
-        HomeTask,
-    ) == home_task
+    assert (
+        home_task_to_list_retort.load(
+            home_task_to_list_retort.dump(home_task),
+            HomeTask,
+        )
+        == home_task
+    )
 
 
 def test_nested_legacy_lesson():

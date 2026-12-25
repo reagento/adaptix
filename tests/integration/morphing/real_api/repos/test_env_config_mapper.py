@@ -94,7 +94,8 @@ def test_defaults_are_applied_for_missing_variables():
     assert load_config(
         std_mapper,
         dst=StdConfig,
-        MCPP_STANDARD_VERSION="c++20", MCPP_COMPILER="g++",
+        MCPP_STANDARD_VERSION="c++20",
+        MCPP_COMPILER="g++",
     ) == StdConfig(standard_version="c++20", compiler="g++")
 
 

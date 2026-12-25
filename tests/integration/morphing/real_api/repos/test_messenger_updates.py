@@ -3,13 +3,14 @@
 # API methods. Updates are discriminated by a tag field via custom providers,
 # datetimes are transported as UNIX timestamps in milliseconds.
 import typing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Annotated, Any, Dict, Optional, TypeAlias, Union
+from typing import Annotated, Any, Dict, Optional, TypeAlias, TypeVar, Union
 
-from adaptix import Chain, P, Provider, Retort, dumper, loader, name_mapping
+from adaptix import Chain, Omittable, Omitted, P, Provider, Retort, as_sentinel, dumper, loader, name_mapping
 from adaptix._internal.common import TypeHint
+from adaptix._internal.morphing.generic_provider import TypeHintTagsUnwrappingProvider
 from adaptix._internal.provider.loc_stack_filtering import (
     LocStackChecker,
     OriginSubclassLSC,
@@ -262,3 +263,66 @@ def test_method_defaults_are_set_for_every_type_in_disjunction():
         MessageCreated,
     )
     assert dumped == {"message_id": 42, "body": "Hello!", "timestamp": "2024-06-02T07:46:40.123000+00:00"}
+
+
+# maxo's `Omittable[T] = Omitted()` optional parameters: query parameters
+# default to the `Omitted` sentinel, and the method dumper
+# (`_omit_none_query_values` in `maxo/_internal/methods/utils.py`) replaces
+# explicit `None` values of marked fields with the sentinel so they are
+# dropped from the request by the `omit_default` sieve.
+_QueryParamT = TypeVar("_QueryParamT")
+QueryParam: TypeAlias = Annotated[_QueryParamT, QueryMarker()]
+
+
+@dataclass(frozen=True)
+class GetUpdatesMethod:
+    # `Omittable` = `Union[T, Omitted]`; the field default is the sentinel
+    timeout: Omittable[int] = Omitted()
+    # marked fields live in the query string and accept explicit `None`
+    types: QueryParam[Omittable[str]] = Omitted()
+
+
+def _omit_none_query_values(method: Any) -> Any:
+    # replace `None` query parameters with the sentinel; the model dumper's
+    # sieve then omits them
+    replacements = {
+        f.name: Omitted() for f in fields(method) if get_marker(f.type) is not None and getattr(method, f.name) is None
+    }
+    if not replacements:
+        return method
+    return replace(method, **replacements)
+
+
+sentinel_retort = Retort(
+    recipe=[
+        # method markers arrive as `Annotated` hints the builtin machinery
+        # keeps for the loc stack; unwrapping them lets the field dumper run
+        TypeHintTagsUnwrappingProvider(),
+        as_sentinel(Omitted),
+        name_mapping(omit_default=True),
+        dumper(OriginSubclassLSC(GetUpdatesMethod), _omit_none_query_values, chain=Chain.FIRST),
+    ],
+)
+
+
+def test_omittable_defaults_are_dropped_from_request():
+    # every field keeps its sentinel default, so the query string is empty
+    assert sentinel_retort.dump(GetUpdatesMethod(), GetUpdatesMethod) == {}
+
+
+def test_none_query_value_is_replaced_with_sentinel():
+    # `types=None` is replaced by the method dumper and dropped by the sieve;
+    # the unmarked `timeout` keeps its value
+    dumped = sentinel_retort.dump(GetUpdatesMethod(timeout=30, types=None), GetUpdatesMethod)
+    assert dumped == {"timeout": 30}
+
+
+def test_set_query_value_survives_omission():
+    dumped = sentinel_retort.dump(GetUpdatesMethod(types="a"), GetUpdatesMethod)
+    assert dumped == {"types": "a"}
+
+
+def test_omittable_field_loads_from_empty_payload():
+    # missing optional parameters load as the sentinel, not as `None`:
+    # the caller can distinguish "not provided" from "provided as null"
+    assert sentinel_retort.load({}, GetUpdatesMethod) == GetUpdatesMethod()
