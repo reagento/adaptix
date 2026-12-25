@@ -85,15 +85,19 @@ def test_optional_request_fields_are_dumped_as_none():
 
 def test_response_from_json_loads_response_dataclass():
     body = json.dumps({"uuid": "abc", "status": "created", "amount": "10.5", "paid": 0})
-    response = Retort().load(json.loads(body), Payment)
-    assert response.uuid == "abc"
-    assert response.paid == 0
+    assert Retort().load(json.loads(body), Payment) == Payment(
+        uuid="abc",
+        status="created",
+        amount="10.5",
+        paid=0.0,
+    )
 
 
 def test_method_build_response_delegates_to_from_json():
     method = CreatePaymentMethod()
-    response = method.build_response(json.dumps({"uuid": "x", "status": "created", "amount": "1", "paid": 0}))
-    assert response.uuid == "x"
+    assert method.build_response(
+        json.dumps({"uuid": "x", "status": "created", "amount": "1", "paid": 0}),
+    ) == Payment(uuid="x", status="created", amount="1", paid=0.0)
 
 
 def test_to_json_uses_dump_with_explicit_type():

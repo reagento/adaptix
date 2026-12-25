@@ -75,9 +75,15 @@ def load_config() -> Config:
 
 
 def test_config_is_built_from_toml_like_dict():
-    config = load_config()
-    assert config.rabbit.user == "guest"
-    assert config.trace.otlp_endpoint == "http://localhost:4317"
+    assert load_config() == Config(
+        rabbit=RabbitConfig(
+            user="guest",
+            password="guest",  # noqa: S106 - test fixture
+            port=5672,
+            host="rabbit.local",
+        ),
+        trace=TraceConfig(otlp_endpoint="http://localhost:4317"),
+    )
 
 
 def test_amqp_url_property_is_assembled():
@@ -87,8 +93,10 @@ def test_amqp_url_property_is_assembled():
 
 def test_defaults_fill_missing_connection_settings():
     config = Retort().load({"rabbit": {"user": "u", "password": "p"}, "trace": {"otlp_endpoint": "x"}}, Config)
-    assert config.rabbit.port == 5672
-    assert config.rabbit.host == "localhost"
+    assert config == Config(
+        rabbit=RabbitConfig(user="u", password="p"),  # noqa: S106 - test fixture
+        trace=TraceConfig(otlp_endpoint="x"),
+    )
     assert config.rabbit.url == "amqp://u:p@localhost:5672/"
 
 

@@ -124,11 +124,20 @@ def test_defaults_fill_optional_fields():
             },
         ],
     }
-    gifts_file = GIFTS_RETORT.load(minimal, StarGiftsFile)
-    gift = gifts_file.star_gifts[0]
-    assert gift.require_premium is False
-    assert gift.announce_pending is False
-    assert gift.message_id is None
+    # All the optional fields and defaults are filled in
+    assert GIFTS_RETORT.load(minimal, StarGiftsFile) == StarGiftsFile(
+        star_gifts=[
+            StarGiftData(
+                id=2,
+                number=1,
+                price=10,
+                convert_price=5,
+                available_amount=1,
+                total_amount=2,
+                is_limited=False,
+            ),
+        ],
+    )
 
 
 def test_empty_file_gets_empty_list():

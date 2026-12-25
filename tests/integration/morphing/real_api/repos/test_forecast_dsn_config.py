@@ -86,11 +86,10 @@ def test_database_part_is_loaded_and_renders_dsn():
 
 
 def test_redis_optional_fields_stay_none():
-    part = Retort().load(REDIS_SECTION, RedisConfigPart)
-    assert part.username is None
-    assert part.password is None
-    assert part.database == 0
-    assert part.make_dsn() == "redis://cache.internal:6379/0"
+    # `RedisConfigPart` has no `__eq__`, so `make_dsn` (which renders every
+    # field, including `None` username/password and the default database)
+    # is the single check that covers all the optional values at once
+    assert Retort().load(REDIS_SECTION, RedisConfigPart).make_dsn() == "redis://cache.internal:6379/0"
 
 
 def test_redis_with_credentials_renders_full_dsn():

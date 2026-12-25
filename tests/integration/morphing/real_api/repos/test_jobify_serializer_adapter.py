@@ -67,9 +67,8 @@ def test_list_of_named_tuples_roundtrip():
 
 def test_adapter_protocol_matches_jobify_usage():
     adapter = RetortAdapter()
-    payload = adapter.dump(make_user())
-    assert isinstance(payload, dict)
-    assert adapter.load(payload, User).name == "Ivan Zolo"
+    assert isinstance(adapter.dump(make_user()), dict)
+    assert adapter.load(adapter.dump(make_user()), User) == make_user()
 
 
 def test_missing_field_raises():

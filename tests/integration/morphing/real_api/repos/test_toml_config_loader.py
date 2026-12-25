@@ -120,9 +120,10 @@ def test_defaults_are_applied():
 
 def test_load_single_section_by_scope():
     data = read_toml(TOML_TEXT)
-    jwt_config = load_config(JwtConfig, data, config_scope="jwt")
-    assert jwt_config.secret_key == "super-secret"  # noqa: S105 - test fixture
-    assert jwt_config.access_token_ttl == 1800
+    assert load_config(JwtConfig, data, config_scope="jwt") == JwtConfig(
+        secret_key="super-secret",  # noqa: S106 - test fixture
+        access_token_ttl=1800,
+    )
 
 
 def test_missing_required_field_raises():

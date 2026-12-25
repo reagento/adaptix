@@ -117,5 +117,11 @@ def test_non_strict_retort_coerces_string_int():
         "sub": {"w": 1, "x": 2, "y": "a", "z": 3},
         "subs": [],
     }
-    parent = retort.load(broken, Parent)
-    assert parent.count == 3
+    assert retort.load(broken, Parent) == Parent(
+        foo="parent",
+        count=3,
+        active=True,
+        ratio=1.5,
+        sub=Child(w=1, x=2, y="a", z=3),
+        subs=[],
+    )

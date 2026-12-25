@@ -76,8 +76,11 @@ def test_load_home_task_from_list():
 
 
 def test_load_home_task_with_numeric_bool():
-    home_task = home_task_to_list_retort.load(["Physics", "Measure the period", 0], HomeTask)
-    assert home_task.is_done is False
+    assert home_task_to_list_retort.load(["Physics", "Measure the period", 0], HomeTask) == HomeTask(
+        title="Physics",
+        description="Measure the period",
+        is_done=False,
+    )
 
 
 def test_dump_home_task_as_list_with_numeric_bool():
@@ -96,10 +99,11 @@ def test_legacy_home_task_roundtrip():
 
 
 def test_nested_legacy_lesson():
-    lesson = home_task_to_list_retort.load(LEGACY_LESSON_PAYLOAD, Lesson)
-    assert lesson.name == "Math"
-    assert lesson.home_task.title == "Algebra"
-    assert lesson.home_task.is_done is True
+    assert home_task_to_list_retort.load(LEGACY_LESSON_PAYLOAD, Lesson) == Lesson(
+        name="Math",
+        room="101",
+        home_task=HomeTask(title="Algebra", description="Solve the equations", is_done=True),
+    )
 
 
 def test_new_api_payload_uses_default_retort():

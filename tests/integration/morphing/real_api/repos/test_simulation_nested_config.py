@@ -164,10 +164,9 @@ def test_deeply_nested_tree_is_loaded():
 
 
 def test_unannotated_class_attributes_are_not_fields():
-    config = load_config(TOML_LIKE)
     # hp/speed/visual_radius are plain class attributes, only the annotated
     # nutritional_quality ends up as a field value
-    assert config.entity.herbivore.nutritional_quality == 5
+    assert load_config(TOML_LIKE).entity.herbivore == HerbivoreConfig(nutritional_quality=5)
     assert HerbivoreConfig.hp == 100  # class attribute stays untouched
 
 

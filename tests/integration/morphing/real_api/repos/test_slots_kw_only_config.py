@@ -73,9 +73,7 @@ def test_full_config_is_loaded():
 
 def test_server_defaults_are_applied():
     data = {**TOML_LIKE, "server": {}}
-    config = Retort().load(data, Config)
-    assert config.server.host == "127.0.0.1"
-    assert config.server.port == 8000
+    assert Retort().load(data, Config).server == ServerConfig()
 
 
 def test_kw_only_construction_roundtrips_through_dump():

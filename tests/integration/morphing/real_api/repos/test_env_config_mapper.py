@@ -91,25 +91,29 @@ def test_load_config_from_environment():
 
 
 def test_defaults_are_applied_for_missing_variables():
-    config = load_config(
+    assert load_config(
         std_mapper,
         dst=StdConfig,
         MCPP_STANDARD_VERSION="c++20", MCPP_COMPILER="g++",
-    )
-    assert config.build_type == "Release"
-    assert config.enabled_features == []
+    ) == StdConfig(standard_version="c++20", compiler="g++")
 
 
 def test_env_strings_are_coerced_to_typed_values():
-    config = load_config(server_mapper, dst=ServerConfig, **SERVER_ENVIRONMENT)
-    assert config.port == 8080
-    assert config.max_connections == 256
-    assert config.verbose is True
+    assert load_config(server_mapper, dst=ServerConfig, **SERVER_ENVIRONMENT) == ServerConfig(
+        host="127.0.0.1",
+        port=8080,
+        max_connections=256,
+        verbose=True,
+    )
 
 
 def test_unmapped_variables_are_ignored():
-    config = load_config(server_mapper, dst=ServerConfig, **SERVER_ENVIRONMENT, MCPP_UNKNOWN="x")
-    assert config.host == "127.0.0.1"
+    assert load_config(server_mapper, dst=ServerConfig, **SERVER_ENVIRONMENT, MCPP_UNKNOWN="x") == ServerConfig(
+        host="127.0.0.1",
+        port=8080,
+        max_connections=256,
+        verbose=True,
+    )
 
 
 def test_load_failure_is_wrapped_into_config_error():

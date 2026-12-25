@@ -77,17 +77,17 @@ retort = Retort(
 
 
 def test_load_model_from_object_with_field_map():
-    dto = LegacyDto(asnum=64512, description="peer-1")
-    options = retort.load(dto, PeerOptions)
-    assert options.local_as == 64512
-    assert options.description == "peer-1"
+    assert retort.load(LegacyDto(asnum=64512, description="peer-1"), PeerOptions) == PeerOptions(
+        local_as=ASN(64512),
+        description="peer-1",
+    )
 
 
 def test_load_model_from_duck_typed_object():
-    dto = LegacyDto(asnum=64513, description="peer-2")
-    options = retort.load(dto, PeerOptions)
-    assert options.local_as == 64513
-    assert options.description == "peer-2"
+    assert retort.load(LegacyDto(asnum=64513, description="peer-2"), PeerOptions) == PeerOptions(
+        local_as=ASN(64513),
+        description="peer-2",
+    )
 
 
 def test_optional_fields_use_mapping_get():
@@ -96,9 +96,10 @@ def test_optional_fields_use_mapping_get():
 
 
 def test_load_global_options():
-    options = retort.load(SimpleNamespace(as_number=65000, router_id="10.0.0.1"), GlobalOptions)
-    assert options.as_number == 65000
-    assert options.router_id == "10.0.0.1"
+    assert retort.load(SimpleNamespace(as_number=65000, router_id="10.0.0.1"), GlobalOptions) == GlobalOptions(
+        as_number=ASN(65000),
+        router_id="10.0.0.1",
+    )
 
 
 def test_as_is_loader_passes_objects_through():

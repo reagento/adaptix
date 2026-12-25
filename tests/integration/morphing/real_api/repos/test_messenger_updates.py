@@ -124,10 +124,11 @@ MESSAGE_EDITED_DATA = {
 
 
 def test_load_typed_update_by_tag():
-    update = retort.load(MESSAGE_CREATED_DATA, MaxoUpdate)
-    assert isinstance(update, MessageCreated)
-    assert update.message_id == 42
-    assert update.body == "Hello!"
+    assert retort.load(MESSAGE_CREATED_DATA, MaxoUpdate) == MessageCreated(
+        message_id=42,
+        body="Hello!",
+        timestamp=datetime(2024, 6, 2, 3, 46, 40, 123000, tzinfo=timezone.utc),
+    )
 
 
 def test_load_all_update_kinds():

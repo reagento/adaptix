@@ -78,9 +78,7 @@ def test_params_are_loaded_with_relaxed_coercion():
 
 
 def test_params_loader_accepts_strings_for_typed_fields():
-    filter_params = params_loader(RAW_FILTER_PARAMS, UserFilter)
-    assert filter_params.created_after == date(2024, 6, 1)
-    assert filter_params.min_age == 18
+    assert params_loader(RAW_FILTER_PARAMS, UserFilter) == UserFilter(created_after=date(2024, 6, 1), min_age=18)
 
 
 def test_main_loader_still_rejects_strings():

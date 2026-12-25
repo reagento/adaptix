@@ -103,9 +103,15 @@ def test_generic_response_is_loaded_from_vk_payload():
             ],
         },
     }
-    result = body_retort.load(payload, Response[UsersSearchResult])
-    assert result.response.count == 2
-    assert result.response.items[0].first_name == "Pavel"
+    assert body_retort.load(payload, Response[UsersSearchResult]) == Response(
+        response=UsersSearchResult(
+            count=2,
+            items=[
+                User(id=1, first_name="Pavel", last_name="I"),
+                User(id=2, first_name="Anna", last_name="K"),
+            ],
+        ),
+    )
 
 
 def test_body_retort_uses_camel_case_for_jsonplaceholder():

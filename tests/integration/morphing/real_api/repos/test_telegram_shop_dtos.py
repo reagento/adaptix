@@ -169,7 +169,7 @@ conversion_retort = ConversionRetort(
 
 
 def test_load_stored_message_with_unknown_fields():
-    message = retort.load(
+    assert retort.load(
         {
             "text": "Ваш приём завтра",
             "reply_markup": {"inline_keyboard": [[{"text": "OK"}]]},
@@ -177,10 +177,11 @@ def test_load_stored_message_with_unknown_fields():
             "future_field": "ignored",
         },
         MessagePayloadDto,
+    ) == MessagePayloadDto(
+        text="Ваш приём завтра",
+        reply_markup={"inline_keyboard": [[{"text": "OK"}]]},
+        media_type=MediaType.VIDEO,
     )
-    assert message.text == "Ваш приём завтра"
-    assert message.media_type == MediaType.VIDEO
-    assert message.reply_markup == {"inline_keyboard": [[{"text": "OK"}]]}
 
 
 def test_as_is_datetime_passes_through():
@@ -209,16 +210,18 @@ def test_storage_key_dumper_at_any_depth():
 
 def test_strict_coercion_off_loads_env_like_values():
     # `strict_coercion=False` allows "true"/"42" strings from env vars and INI files
-    plan = retort.load(
+    assert retort.load(
         {
             "name": "basic",
             "price_details": {"price": "990", "discount_price": "490"},
             "duration_days": 30,
         },
         PlanSnapshotDto,
+    ) == PlanSnapshotDto(
+        name="basic",
+        price_details=PriceDetailsDto(price="990", discount_price="490"),
+        duration_days=30,
     )
-    assert plan.price_details.price == "990"
-    assert plan.duration_days == 30
 
 
 def test_conversion_retort_builds_dto_from_db_model():
@@ -253,6 +256,7 @@ def test_conversion_retort_coerces_enum_roles():
 
 def test_conversion_retort_uses_morphing_loader_for_nested_dtos():
     convert = conversion_retort.get_converter(MessageRow, MessagePayloadDto)
-    loaded = convert(MessageRow(payload={"text": "hi", "media_type": 1, "unknown": 1}))
-    assert loaded.text == "hi"
-    assert loaded.media_type == MediaType.PHOTO
+    assert convert(MessageRow(payload={"text": "hi", "media_type": 1, "unknown": 1})) == MessagePayloadDto(
+        text="hi",
+        media_type=MediaType.PHOTO,
+    )

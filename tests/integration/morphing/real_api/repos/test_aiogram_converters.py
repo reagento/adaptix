@@ -114,11 +114,12 @@ def test_convert_tg_chat_to_dto_with_enum():
 
 
 def test_load_kebab_case_config():
-    loaded = config_retort.load(RAW_CONFIG, _Config)
-    assert loaded.db.dsn == "postgresql://app:secret@localhost/db"
-    assert loaded.db.echo is False
+    assert config_retort.load(RAW_CONFIG, _Config) == _Config(
+        db=DbConfig(dsn="postgresql://app:secret@localhost/db", echo=False),
+    )
 
 
 def test_build_config_with_paths():
-    config = make_config(config_retort.load(RAW_CONFIG, _Config), Paths(base_dir="/srv/app"))
-    assert config.db.dsn == "postgresql://app:secret@localhost/db"
+    assert make_config(config_retort.load(RAW_CONFIG, _Config), Paths(base_dir="/srv/app")) == Config(
+        db=DbConfig(dsn="postgresql://app:secret@localhost/db", echo=False),
+    )

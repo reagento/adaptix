@@ -276,14 +276,25 @@ def test_load_recursive_plan_tree():
 
 
 def test_load_topic_with_nested_sections_and_fields():
-    result = load_topic_with_fields(TOPIC_WITH_FIELDS_RESPONSE)
-    assert result.topic.title == "Главная тема"
-    assert [section.title for section in result.topic_sections] == ["Быт", "Программа"]
-    assert [field.type for field in result.topic_fields] == [
-        ValueType.PHONE,
-        ValueType.IMAGE,
-        ValueType.TEXTAREA,
-    ]
+    assert load_topic_with_fields(TOPIC_WITH_FIELDS_RESPONSE) == TopicWithFieldsDTO(
+        topic=TopicDTO(
+            id=101,
+            event_id=5,
+            url_code="main",
+            card_code="M1",
+            title="Главная тема",
+            order=1,
+        ),
+        topic_sections=[
+            TopicSectionDTO(id=201, topic_id=101, title="Быт", order=1),
+            TopicSectionDTO(id=202, topic_id=101, title="Программа", order=2),
+        ],
+        topic_fields=[
+            TopicFieldDTO(id=301, section_id=201, title="Номер телефона", order=1, type=ValueType.PHONE),
+            TopicFieldDTO(id=302, section_id=202, title="Фотоотчёт", order=1, type=ValueType.IMAGE),
+            TopicFieldDTO(id=303, section_id=202, title="Комментарий", order=2, type=ValueType.TEXTAREA),
+        ],
+    )
 
 
 def test_load_requests_with_camel_case_and_nulls():
@@ -311,9 +322,11 @@ def test_dump_requests_back_to_json():
 
 
 def test_load_camel_case_transaction():
-    transaction = json_rpc_retort.load(ETHEREUM_TX_RESPONSE, Transaction)
-    assert transaction.block_hash.startswith("0x05f7")
-    assert transaction.from_ == "0x4e3f3ce39af0bdb09f114e38a6e746f41134e882"
-    assert transaction.chain_id == "0x1"
     # Unknown fields of the Ethereum API are not a problem for the default policy
-    assert transaction.transaction_index == "0x1a"
+    assert json_rpc_retort.load(ETHEREUM_TX_RESPONSE, Transaction) == Transaction(
+        block_hash="0x05f71e1b2cb4f03e547739db15d080fd30c989eda04d37ce6264c5686e0722c9",
+        block_number="0x1234abcd",
+        from_="0x4e3f3ce39af0bdb09f114e38a6e746f41134e882",
+        chain_id="0x1",
+        transaction_index="0x1a",
+    )

@@ -77,10 +77,24 @@ TOML_LIKE: Dict = {
 
 
 def test_full_config_is_loaded():
-    config = Retort().load(TOML_LIKE, Config)
-    assert config.db.db_name == "dreamteams"
-    assert config.cors.allow_credentials is True
-    assert config.server.root_path == ""
+    assert Retort().load(TOML_LIKE, Config) == Config(
+        db=DbConfig(
+            user="dreamteams",
+            password="dream-pass",  # noqa: S106 - test fixture
+            host="pg.internal",
+            port=5432,
+            db_name="dreamteams",
+            max_total_pool_size=40,
+            max_total_overflow=20,
+        ),
+        cors=CorsConfig(origins=["https://dreamteams.example"], allow_credentials=True),
+        server=ServerConfig(host="0.0.0.0", port=8000),  # noqa: S104 - test fixture
+        superuser=SuperuserConfig(
+            login="root",
+            password="root-pass",  # noqa: S106 - test fixture
+            email="root@example.com",
+        ),
+    )
 
 
 def test_frozen_models_stay_frozen_after_load():

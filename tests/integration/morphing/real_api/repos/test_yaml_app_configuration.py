@@ -157,8 +157,15 @@ def test_string_values_are_coerced():
 
 def test_defaults_are_applied():
     config = build_configuration()
+    # `driver` falls back to the default, and the whole webhook
+    # section is built from its defaults plus the payload values
     assert config.db.driver == "psycopg"
     assert config.bot.webhook == BotWebhookConfig(base_url="https://shop.example.com", with_ip_filter=True)
+    assert config.payment == PaymentConfig(
+        provider="yookassa",
+        shop_id="shop-1",
+        secret_key="live_key",  # noqa: S106 - test fixture
+    )
 
 
 def test_computed_properties_work_after_loading():

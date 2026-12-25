@@ -70,9 +70,9 @@ def test_sentinel_fields_are_omitted_from_request():
 def test_sentinel_field_is_restored_on_load():
     loader = AdaptixLoader(DEFAULT_RETORT)
     request = loader.load({"name": "Bob"}, CreatePetRequest)
-    assert request.name == "Bob"
-    assert request.limit is Omitted()
-    assert request.attachment is Omitted()
+    # Missing fields stay as the `Omitted` sentinel,
+    # so the dumper can drop them from the outgoing request
+    assert request == CreatePetRequest(name="Bob", limit=Omitted(), attachment=Omitted())
 
 
 def test_uploaded_file_is_dumped_as_tuple():

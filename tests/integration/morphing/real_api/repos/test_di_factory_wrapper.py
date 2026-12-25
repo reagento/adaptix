@@ -69,9 +69,11 @@ RAW_PAYLOAD = {
 
 
 def test_factory_loads_with_configured_retort():
-    user = build_factory().load(RAW_PAYLOAD, UserDto)
-    assert user.first_name == "Ivan"
-    assert user.registered_at == datetime.fromisoformat("2024-05-01T12:00:00")
+    assert build_factory().load(RAW_PAYLOAD, UserDto) == UserDto(
+        first_name="Ivan",
+        last_name="Kirpichnikov",
+        registered_at=datetime.fromisoformat("2024-05-01T12:00:00"),
+    )
 
 
 def test_factory_dumps_with_configured_retort():
@@ -91,8 +93,14 @@ def test_factory_is_swappable_with_plain_retort():
 def test_factory_with_field_level_recipe():
     retort = Retort(recipe=[loader(P[UserDto].first_name, lambda value: value.capitalize())])
     factory: Factory = AdaptixFactory(retort)
-    user = factory.load({"first_name": "ivan", "last_name": "K", "registered_at": "2024-05-01T12:00:00+00:00"}, UserDto)
-    assert user.first_name == "Ivan"
+    assert factory.load(
+        {"first_name": "ivan", "last_name": "K", "registered_at": "2024-05-01T12:00:00+00:00"},
+        UserDto,
+    ) == UserDto(
+        first_name="Ivan",
+        last_name="K",
+        registered_at=datetime.fromisoformat("2024-05-01T12:00:00+00:00"),
+    )
 
 
 def test_factory_propagates_load_errors():

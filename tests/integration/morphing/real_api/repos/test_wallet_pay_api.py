@@ -144,10 +144,20 @@ def test_optional_fields_stay_none():
             },
         },
     ]
-    update = build_retort().load(body, List[Update])[0]
-    assert update.payload.status is None
-    assert update.payload.custom_data is None
-    assert update.payload.selected_payment_option is None
+    assert build_retort().load(body, List[Update]) == [
+        Update(
+            event_date_time=datetime(2024, 3, 1, 10, 20, 30, tzinfo=timezone.utc),
+            event_id=1,
+            type=UpdateType.ORDER_FAILED,
+            payload=UpdatePayload(
+                id=2,
+                number="x",
+                external_id="order-1",
+                order_amount=MoneyAmount(currency=CurrencyCode.RUB, amount=100),
+                order_completed_date_time=datetime(2024, 3, 1, 10, 0, tzinfo=timezone.utc),
+            ),
+        ),
+    ]
 
 
 def test_datetime_is_parsed_with_timezone():
@@ -224,6 +234,7 @@ def test_order_amount_response_with_field_loader():
         data: Optional[OrderAmount] = None
 
     retort = Retort(recipe=[loader(P[OrderAmount].total_amount, lambda value: int(value))])
-    response = retort.load({"status": "SUCCESS", "data": {"total_amount": 42}}, GetOrderAmount)
-    assert response.data == OrderAmount(total_amount=42)
-    assert response.message is None
+    assert retort.load({"status": "SUCCESS", "data": {"total_amount": 42}}, GetOrderAmount) == GetOrderAmount(
+        status="SUCCESS",
+        data=OrderAmount(total_amount=42),
+    )

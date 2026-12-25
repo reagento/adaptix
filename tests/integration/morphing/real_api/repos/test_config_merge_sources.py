@@ -93,6 +93,7 @@ def test_fail_mode_raises_on_missing_fields():
 def test_skip_mode_drops_missing_fields_to_defaults():
     # With the skip error mode the model loader filters the sentinel out,
     # so the dataclass default takes over
-    config = skip_retort.load(INCOMPLETE_SOURCE, AppConfig)
-    assert config.debug is True
-    assert config.database.pool_size == 5
+    assert skip_retort.load(INCOMPLETE_SOURCE, AppConfig) == AppConfig(
+        debug=True,
+        database=DatabaseConfig(host="localhost", port=5432),
+    )
