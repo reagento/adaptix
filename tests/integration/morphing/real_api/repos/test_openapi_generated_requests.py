@@ -7,8 +7,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from adaptix import Omitted, Retort, as_sentinel, dumper, loader, name_mapping
-from adaptix._internal.utils import Omittable
+from adaptix import Omittable, Omitted, Retort, as_sentinel, dumper, loader, name_mapping
 from adaptix.load_error import AggregateLoadError
 
 

@@ -9,7 +9,7 @@ from typing import List, Literal, Union
 import pytest
 
 from adaptix import Chain, P, Retort, loader, validator
-from adaptix._internal.morphing.load_error import AggregateLoadError, ValidationLoadError
+from adaptix.load_error import AggregateLoadError, ValidationLoadError
 
 
 class HintType(Enum):

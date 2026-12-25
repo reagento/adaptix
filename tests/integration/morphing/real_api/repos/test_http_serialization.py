@@ -5,8 +5,7 @@
 from dataclasses import dataclass
 from typing import Any, List, TypeVar
 
-from adaptix import Omitted, Retort, as_sentinel, dumper, name_mapping
-from adaptix._internal.utils import Omittable
+from adaptix import Omittable, Omitted, Retort, as_sentinel, dumper, name_mapping
 
 T = TypeVar("T")
 
