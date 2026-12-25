@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 from tests_helpers import ByTrailSelector, ModelSpecSchema, cond_list, parametrize_model_spec
 
@@ -9,6 +12,41 @@ from adaptix._internal.feature_requirement import (
     HAS_PYDANTIC_PKG,
     HAS_SQLALCHEMY_PKG,
 )
+
+# A test file is skipped if it has a sibling `<file>.reqs.json` file
+# listing requirements that must be met for it to run
+REQUIREMENT_BY_NAME = {
+    "HAS_PY_312": HAS_PY_312,
+    "HAS_ATTRS_PKG": HAS_ATTRS_PKG,
+    "HAS_MSGSPEC_PKG": HAS_MSGSPEC_PKG,
+    "HAS_PYDANTIC_PKG": HAS_PYDANTIC_PKG,
+    "HAS_SQLALCHEMY_PKG": HAS_SQLALCHEMY_PKG,
+}
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Ignore a test file if a sibling `<file>.reqs.json` requirement is not met.
+
+    The JSON file has the format ``{"requirements": ["HAS_MSGSPEC", ...]}``,
+    where every name refers to a `Requirement` from
+    `adaptix._internal.feature_requirement`. The test file is skipped only if
+    at least one of the listed requirements is not met.
+    """
+    path = Path(str(collection_path))
+    reqs_file = path.with_name(path.name + ".reqs.json")
+    if not reqs_file.is_file():
+        return None
+
+    requirements = json.loads(reqs_file.read_text())["requirements"]
+    unknown = set(requirements) - set(REQUIREMENT_BY_NAME)
+    if unknown:
+        raise ValueError(
+            f"Unknown requirements {sorted(unknown)} in {reqs_file}; "
+            f"available: {sorted(REQUIREMENT_BY_NAME)}",
+        )
+    if all(REQUIREMENT_BY_NAME[name].is_met for name in requirements):
+        return None
+    return True
 
 
 @pytest.fixture(params=[False, True], ids=lambda x: f"strict_coercion={x}")
