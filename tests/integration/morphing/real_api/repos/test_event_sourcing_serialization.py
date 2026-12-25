@@ -35,8 +35,9 @@ class StreamId:
         return f"StreamId({self.value!r})"
 
 
-# `dumper(StreamId, str)` alone is not enough: for arbitrary classes adaptix
-# dumps attributes, so a dedicated dumper producing the raw value is required
+# `dumper(StreamId, str)` dumps `str(StreamId)`, which falls back to the class
+# `__repr__` — the store would receive `"StreamId('abc')"` instead of the raw
+# `"abc"`, so a dedicated dumper producing the raw value is required
 class MoneyDepositedType(Enum):
     CASH = "cash"
     CARD = "card"
