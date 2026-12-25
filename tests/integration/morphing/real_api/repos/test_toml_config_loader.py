@@ -10,8 +10,6 @@ from tests_helpers import raises_exc
 from adaptix import Retort
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
-DEFAULT_CONFIG_PATH = "./config/config.toml"
-
 
 @dataclass(frozen=True)
 class DatabaseConfig:
