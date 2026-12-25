@@ -48,11 +48,13 @@ def load_model(obj: Any, target_type, retort_recipe=None):
 
 
 def test_generic_dict_loading_into_dataclass():
-    task = load_model(RAW_TASK, TaskModel)
-    assert task.id == 1
-    assert task.priority == Priority.HIGH
-    assert task.due_at == datetime(2024, 6, 1, 12, 0, tzinfo=timezone.utc)
-    assert task.labels == ["qa", "ci"]
+    assert load_model(RAW_TASK, TaskModel) == TaskModel(
+        id=1,
+        title="Write tests",
+        priority=Priority.HIGH,
+        due_at=datetime(2024, 6, 1, 12, 0, tzinfo=timezone.utc),
+        labels=["qa", "ci"],
+    )
 
 
 def test_generic_factory_is_reusable_for_different_targets():

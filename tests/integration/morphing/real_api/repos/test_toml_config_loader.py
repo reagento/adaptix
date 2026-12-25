@@ -95,27 +95,27 @@ def load_config(config_type, data: Dict[str, Any], config_scope: Optional[str] =
 
 
 def test_load_full_toml_config():
-    config = load_config(AppConfig, read_toml(TOML_TEXT))
-    assert config.database.dsn == "postgresql://user:pass@localhost:5432/users"
-    assert config.database.echo is True
-    assert config.redis.db_index == 2
-    assert config.jwt.access_token_ttl == 1800
-    assert config.superusers == ["admin", "root"]
+    assert load_config(AppConfig, read_toml(TOML_TEXT)) == AppConfig(
+        database=DatabaseConfig(dsn="postgresql://user:pass@localhost:5432/users", echo=True),
+        redis=RedisConfig(url="redis://localhost:6379", db_index=2),
+        jwt=JwtConfig(secret_key="super-secret", access_token_ttl=1800),  # noqa: S106 - test fixture
+        superusers=["admin", "root"],
+    )
 
 
 def test_defaults_are_applied():
-    config = load_config(
+    assert load_config(
         AppConfig,
         {
             "database": {"dsn": "sqlite:///db"},
             "redis": {"url": "redis://localhost"},
             "jwt": {"secret_key": "k"},
         },
+    ) == AppConfig(
+        database=DatabaseConfig(dsn="sqlite:///db"),
+        redis=RedisConfig(url="redis://localhost"),
+        jwt=JwtConfig(secret_key="k"),  # noqa: S106 - test fixture
     )
-    assert config.database.echo is False
-    assert config.redis.db_index == 0
-    assert config.jwt.access_token_ttl == 900
-    assert config.superusers == []
 
 
 def test_load_single_section_by_scope():

@@ -82,11 +82,12 @@ SERVER_ENVIRONMENT = {
 
 
 def test_load_config_from_environment():
-    config = load_config(std_mapper, dst=StdConfig, **ENVIRONMENT)
-    assert config.standard_version == "c++23"
-    assert config.compiler == "clang++"
-    assert config.build_type == "Debug"
-    assert config.enabled_features == ["modules", "coroutines"]
+    assert load_config(std_mapper, dst=StdConfig, **ENVIRONMENT) == StdConfig(
+        standard_version="c++23",
+        compiler="clang++",
+        build_type="Debug",
+        enabled_features=["modules", "coroutines"],
+    )
 
 
 def test_defaults_are_applied_for_missing_variables():

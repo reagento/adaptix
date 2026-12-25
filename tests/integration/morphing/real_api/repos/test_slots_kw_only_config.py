@@ -59,12 +59,16 @@ TOML_LIKE = {
 
 
 def test_full_config_is_loaded():
-    config = Retort().load(TOML_LIKE, Config)
-    assert config.db.url.endswith("/crudik")
-    assert config.db.echo is True
-    assert config.web_auth.scopes == ["read", "write"]
-    assert config.tracing.sample_ratio == 0.5
-    assert config.server.port == 9000
+    assert Retort().load(TOML_LIKE, Config) == Config(
+        db=DbConfig(url="postgresql+asyncpg://crudik:secret@localhost/crudik", echo=True),
+        web_auth=WebAuthConfig(
+            client_id="abc",
+            secret="s3cr3t",  # noqa: S106 - test fixture
+            scopes=["read", "write"],
+        ),
+        tracing=TracingConfig(endpoint="http://localhost:4317", sample_ratio=0.5),
+        server=ServerConfig(host="0.0.0.0", port=9000),  # noqa: S104 - test fixture
+    )
 
 
 def test_server_defaults_are_applied():

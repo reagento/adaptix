@@ -129,15 +129,23 @@ def test_default_retort_roundtrip():
 
 
 def test_extended_retort_uses_unix_timestamps():
-    # `.extend()` overrides only `datetime` handling, the rest is inherited
-    dumped = serialize_event(MONEY_DEPOSITED, serializer_retort=unix_timestamp_retort)
-    assert dumped["deposited_at"] == 1717331400
-    # Other types keep the default representation
-    assert dumped["account_id"] == "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
-    assert dumped["stream_id"] == "account-42"
-
-    loaded = deserialize_event(dumped, MoneyDeposited, serializer_retort=unix_timestamp_retort)
-    assert loaded == MONEY_DEPOSITED
+    # `.extend()` overrides only `datetime` handling,
+    # the rest of the types keep the default representation
+    assert serialize_event(MONEY_DEPOSITED, serializer_retort=unix_timestamp_retort) == {
+        "account_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+        "stream_id": "account-42",
+        "amount": "150.50",
+        "deposit_type": "card",
+        "deposited_at": 1717331400,
+    }
+    assert (
+        deserialize_event(
+            serialize_event(MONEY_DEPOSITED, serializer_retort=unix_timestamp_retort),
+            MoneyDeposited,
+            serializer_retort=unix_timestamp_retort,
+        )
+        == MONEY_DEPOSITED
+    )
 
 
 def test_extended_retort_does_not_affect_default_one():

@@ -244,23 +244,35 @@ def test_load_topic_list_with_camel_case():
 
 
 def test_load_recursive_plan_tree():
-    plan = load_plan(json.dumps(PLAN_RESPONSE))
-    assert len(plan) == 1
-    day = plan[0]
-    assert day.type == PlanNodeType.EVENT
-    assert day.nodes is not None
-    morning = day.nodes[0]
-    assert morning.type == PlanNodeType.DAY
-    assert morning.nodes is not None
-    transfer = morning.nodes[0]
-    assert transfer.type == PlanNodeType.REQUEST
-    assert transfer.request_id == 501
-    assert transfer.request_length == 3
-    assert transfer.nodes is None
     # Leaf nodes without optional fields keep `None`
-    lunch = day.nodes[1]
-    assert lunch.type == PlanNodeType.BREAK
-    assert lunch.time_start is None
+    assert load_plan(json.dumps(PLAN_RESPONSE)) == [
+        PlanNodeDTO(
+            uid="node-1",
+            type=PlanNodeType.EVENT,
+            title="День первый",
+            time_start=1717300000,
+            time_end=1717386400,
+            nodes=[
+                PlanNodeDTO(
+                    uid="node-1-1",
+                    type=PlanNodeType.DAY,
+                    title="Утро",
+                    time_start=1717300000,
+                    time_end=1717310000,
+                    nodes=[
+                        PlanNodeDTO(
+                            uid="node-1-1-1",
+                            type=PlanNodeType.REQUEST,
+                            title="Заявка на трансфер",
+                            request_id=501,
+                            request_length=3,
+                        ),
+                    ],
+                ),
+                PlanNodeDTO(uid="node-1-2", type=PlanNodeType.BREAK, title="Обед"),
+            ],
+        ),
+    ]
 
 
 def test_load_topic_with_nested_sections_and_fields():

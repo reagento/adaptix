@@ -68,13 +68,14 @@ def build_query(q: str, *, sort: bool, offset: int, count: int, gender: GenderQu
 
 
 def test_query_params_are_stringified_for_vk_api():
-    params = build_query("tishka17", sort=False, offset=0, count=20, gender=GenderQuery.MALE)
     # VK expects bools as 0/1 and numbers as strings; enums dump to their value
-    assert params["sort"] == 0
-    assert params["offset"] == "0"
-    assert params["count"] == "20"
-    assert params["gender"] == 2
-    assert params["q"] == "tishka17"
+    assert build_query("tishka17", sort=False, offset=0, count=20, gender=GenderQuery.MALE) == {
+        "q": "tishka17",
+        "sort": 0,
+        "offset": "0",
+        "count": "20",
+        "gender": 2,
+    }
 
 
 def test_list_query_params_are_comma_joined():

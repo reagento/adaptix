@@ -110,12 +110,23 @@ def build_retort() -> Retort:
 
 def test_webhook_list_is_loaded():
     updates = build_retort().load(WEBHOOK_BODY, List[Update])
-    assert len(updates) == 1
-    update = updates[0]
-    assert update.type is UpdateType.ORDER_PAID
-    assert update.event_id == 123456
-    assert update.payload.status is OrderStatus.PAID
-    assert update.payload.order_amount == MoneyAmount(currency=CurrencyCode.USD, amount=1500)
+    assert updates == [
+        Update(
+            event_date_time=datetime(2024, 3, 1, 10, 20, 30, tzinfo=timezone.utc),
+            event_id=123456,
+            type=UpdateType.ORDER_PAID,
+            payload=UpdatePayload(
+                id=987654,
+                number="a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                external_id="order-42",
+                order_amount=MoneyAmount(currency=CurrencyCode.USD, amount=1500),
+                order_completed_date_time=datetime(2024, 3, 1, 10, 19, 59, tzinfo=timezone.utc),
+                status=OrderStatus.PAID,
+                custom_data="promo-spring",
+                selected_payment_option=PaymentOption(id="wallet", title="Wallet"),
+            ),
+        ),
+    ]
 
 
 def test_optional_fields_stay_none():

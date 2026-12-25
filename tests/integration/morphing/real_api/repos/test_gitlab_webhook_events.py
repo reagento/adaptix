@@ -373,28 +373,59 @@ JOB_API_RESPONSE = {
 
 def test_merge_request_event_loading():
     event = load_merge_request_event(MERGE_REQUEST_EVENT_PAYLOAD)
-    assert event.object_kind == "merge_request"
-    assert event.project_id == 25
-    attributes = event.object_attributes
-    assert attributes.iid == 5
-    assert attributes.title == "Test"
-    assert attributes.source_branch == "master"
-    assert attributes.target_branch == "markdown"
-    # The custom loader parses the webhook `YYYY-MM-DD HH:MM:SS UTC` format
-    assert attributes.updated_at == datetime(2024, 3, 19, 10, 4, 52, tzinfo=timezone.utc)
-    # Unknown service fields are preserved instead of breaking the load
-    assert attributes.extra["detailed_merge_status"] == "ci_must_pass"
-    assert attributes.extra["description"] == "first mr test"
-    assert event.extra["some_future_field"] == "must be skipped"
+    assert event == MergeRequestEvent(
+        object_kind="merge_request",
+        event_type="merge_request",
+        project_id=25,
+        # The custom loader parses the webhook `YYYY-MM-DD HH:MM:SS UTC` format,
+        # and unknown service fields are preserved instead of breaking the load
+        object_attributes=MergeRequestAttributes(
+            iid=5,
+            title="Test",
+            state="opened",
+            action="open",
+            source_branch="master",
+            target_branch="markdown",
+            merge_status="can_be_merged",
+            updated_at=datetime(2024, 3, 19, 10, 4, 52, tzinfo=timezone.utc),
+            extra={
+                "assignee_id": 2,
+                "author_id": 3,
+                "created_at": "2024-03-19 09:44:35 UTC",
+                "description": "first mr test",
+                "detailed_merge_status": "ci_must_pass",
+                "id": 296,
+                "labels": [
+                    {"color": "#428BCA", "id": 5, "title": "feature"},
+                    {"id": 7, "title": "needs review"},
+                ],
+                "last_commit": {"id": "88888888888888888888888844d7b2cd8b3ca635a"},
+                "source_project_id": 24,
+                "target_project_id": 25,
+                "url": "http://192.168.1.8:3000/root/test-dev/markdown/tree/master",
+                "work_in_progress": False,
+            },
+        ),
+        user_id=3,
+        user_name="Stan Groves",
+        user_username="stan.groves",
+        user_avatar="https://www.gravatar.com/avatar/edge",
+        extra={
+            "repository": {"name": "test-dev", "url": "ssh://git@192.168.1.8:2222/root/test-dev.git"},
+            "some_future_field": "must be skipped",
+        },
+    )
 
 
 def test_merge_request_event_dumping():
     event = load_merge_request_event(MERGE_REQUEST_EVENT_PAYLOAD)
     dumped = retort.dump(event)
-    assert dumped["object_attributes"]["updated_at"] == "2024-03-19T10:04:52+00:00"
-    assert dumped["object_attributes"]["iid"] == 5
-    # Collected extra fields survive the dumping
+    # Collected extra fields survive the dumping as a nested `extra` key
     assert dumped["extra"]["repository"]["name"] == "test-dev"
+    assert dumped["extra"]["some_future_field"] == "must be skipped"
+    # The custom datetime dumper produces ISO 8601 strings
+    assert dumped["object_attributes"]["updated_at"] == "2024-03-19T10:04:52+00:00"
+    assert dumped["object_attributes"]["extra"] == event.object_attributes.extra
 
 
 def test_pipeline_event_loading_and_dumping():
@@ -413,11 +444,23 @@ def test_pipeline_event_loading_and_dumping():
         merge_request_iid=5,
         extra={"unknown_top_level": True},
     )
-    dumped = retort.dump(event)
-    # The datetime dumper produces ISO 8601 strings
-    assert dumped["object_attributes"]["created_at"] == "2024-03-19T10:04:52+00:00"
-    assert dumped["object_attributes"]["extra"] == {"some_pipeline_field": 42}
-    assert dumped["merge_request_iid"] == 5
+    # The datetime dumper produces ISO 8601 strings,
+    # and collected extra fields survive the dumping
+    assert retort.dump(event) == {
+        "object_kind": "pipeline",
+        "project_id": 1,
+        "object_attributes": {
+            "id": 101,
+            "status": "success",
+            "sha": "a91957a858301af8e72bb97556bdddeab916287d",
+            "ref": "master",
+            "web_url": None,
+            "created_at": "2024-03-19T10:04:52+00:00",
+            "extra": {"some_pipeline_field": 42},
+        },
+        "merge_request_iid": 5,
+        "extra": {"unknown_top_level": True},
+    }
 
 
 def test_merge_request_api_response_loading():

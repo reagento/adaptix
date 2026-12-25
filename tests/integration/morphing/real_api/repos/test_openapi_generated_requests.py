@@ -80,9 +80,8 @@ def test_query_roundtrip():
         {"header": {"X-Request-ID": "r2"}, "query": {"limit": 10, "tags": "x,y"}},
         ListPets,
     )
-    assert loaded.header.x_request_id == "r2"
+    assert loaded.header == ListPetsHeader(x_request_id="r2")
     assert loaded.query.limit == 10
-    assert loaded.query.tags is not None
     assert loaded.query.tags.items == ["x", "y"]
 
 

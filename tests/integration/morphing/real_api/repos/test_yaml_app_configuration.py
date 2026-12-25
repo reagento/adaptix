@@ -118,27 +118,47 @@ def build_configuration() -> Configuration:
 
 
 def test_configuration_is_loaded_section_by_section():
-    config = build_configuration()
-    assert config.bot.token == "123:abc"  # noqa: S105 - test fixture
-    assert config.bot.super_admins == [1, 2, 3]
-    assert config.db.db == "digital_shop"
-    assert config.payment.provider == "yookassa"
+    assert build_configuration() == Configuration(
+        bot=BotConfig(
+            token="123:abc",  # noqa: S106 - test fixture
+            super_admins=[1, 2, 3],
+            webhook=BotWebhookConfig(base_url="https://shop.example.com", with_ip_filter=True),
+        ),
+        db=DatabaseConfig(
+            db="digital_shop",
+            host="postgres",
+            port=5432,
+            username="app",
+            password="secret",  # noqa: S106 - test fixture
+            sql_alchemy=SqlAlchemyConfig(
+                echo=False,
+                pool_pre_ping=True,
+                max_overflow=10,
+                pool_size=5,
+            ),
+        ),
+        payment=PaymentConfig(
+            provider="yookassa",
+            shop_id="shop-1",
+            secret_key="live_key",  # noqa: S106 - test fixture
+        ),
+    )
 
 
 def test_string_values_are_coerced():
     config = build_configuration()
     # `port` and pool sizes come from YAML as strings
-    assert config.db.port == 5432
-    assert config.db.sql_alchemy.max_overflow == 10
-    assert config.db.sql_alchemy.pool_size == 5
+    assert (config.db.port, config.db.sql_alchemy.max_overflow, config.db.sql_alchemy.pool_size) == (
+        5432,
+        10,
+        5,
+    )
 
 
 def test_defaults_are_applied():
     config = build_configuration()
     assert config.db.driver == "psycopg"
-    assert config.bot.webhook is not None
-    assert config.bot.webhook.path == "/webhooks/bots"
-    assert config.bot.webhook.secret is None
+    assert config.bot.webhook == BotWebhookConfig(base_url="https://shop.example.com", with_ip_filter=True)
 
 
 def test_computed_properties_work_after_loading():

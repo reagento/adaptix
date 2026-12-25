@@ -74,11 +74,10 @@ INCOMPLETE_SOURCE = {
 
 
 def test_complete_source_loads():
-    config = fail_retort.load(MERGED_SOURCE, AppConfig)
-    assert config.debug is True
-    assert config.database.host == "localhost"
-    assert config.database.port == 5432
-    assert config.database.pool_size == 5
+    assert fail_retort.load(MERGED_SOURCE, AppConfig) == AppConfig(
+        debug=True,
+        database=DatabaseConfig(host="localhost", port=5432),
+    )
 
 
 def test_fail_mode_raises_on_missing_fields():

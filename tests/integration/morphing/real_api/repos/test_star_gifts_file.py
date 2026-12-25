@@ -80,12 +80,23 @@ CURRENT_FILE: Dict[str, Any] = {
 
 
 def test_legacy_file_loads_dropping_unknown_keys():
-    gifts_file = GIFTS_RETORT.load(LEGACY_FILE, StarGiftsFile)
-    assert gifts_file.version == 1  # default for legacy files without the key
-    gift = gifts_file.star_gifts[0]
-    assert gift.id == 1
-    assert gift.is_limited is True
-    assert gift.upgrade_stars is None
+    # `version` falls back to its default for legacy files without the key,
+    # and unknown legacy keys are dropped
+    assert GIFTS_RETORT.load(LEGACY_FILE, StarGiftsFile) == StarGiftsFile(
+        version=1,
+        star_gifts=[
+            StarGiftData(
+                id=1,
+                number=123,
+                price=100,
+                convert_price=50,
+                available_amount=10,
+                total_amount=1000000,
+                is_limited=True,
+                first_appearance_timestamp=1700000000,
+            ),
+        ],
+    )
 
 
 def test_current_file_roundtrip():

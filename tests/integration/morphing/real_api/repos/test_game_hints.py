@@ -244,36 +244,50 @@ SCENARIO_PAYLOAD = {
 
 
 def test_load_discriminated_union_of_hints():
-    time_hint = retort.load(TIME_HINT_PAYLOAD, TimeHint)
-    assert isinstance(time_hint, TimeHint)
-    assert time_hint.time == 150
-    assert len(time_hint.hint) == 2
-    assert isinstance(time_hint.hint[0], TextHint)
-    assert isinstance(time_hint.hint[1], PhotoHint)
-    assert time_hint.hint[1].caption == "Фото загадки"
-    assert time_hint.hint[1].file_guid == "0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c"
+    assert retort.load(TIME_HINT_PAYLOAD, TimeHint) == TimeHint(
+        time=150,
+        hint=[
+            TextHint(text="Первая загадка"),
+            PhotoHint(caption="Фото загадки", file_guid="0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c"),
+        ],
+    )
 
 
 def test_load_legacy_and_flat_file_meta():
-    legacy = retort.load(FILE_META_LEGACY_PAYLOAD, FileMetaLightweight)
-    assert legacy.guid == "0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c"
     # `tg_link` object is flattened into flat fields by the chained loader
-    assert legacy.file_id == "AgACAgIAAxkBAAI..."
-    assert legacy.tg_link == TgLink(
-        file_id="AgACAgIAAxkBAAI...",
+    assert retort.load(FILE_META_LEGACY_PAYLOAD, FileMetaLightweight) == FileMetaLightweight(
+        guid="0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c",
+        original_filename="загадка",
+        extension=".jpg",
         content_type=HintType.photo,
+        file_id="AgACAgIAAxkBAAI...",
     )
 
-    flat = retort.load(FILE_META_FLAT_PAYLOAD, FileMetaLightweight)
-    assert flat.file_id == "AgACAgIAAxkBAAJ..."
-    assert flat.content_type == HintType.photo
-    assert flat.mime_type == "image/jpeg"
+    assert retort.load(FILE_META_FLAT_PAYLOAD, FileMetaLightweight) == FileMetaLightweight(
+        guid="1e0d5b1f-5c2e-4d3f-8d0b-3f2f807e6c5d",
+        original_filename="современная_загадка",
+        extension=".png",
+        content_type=HintType.photo,
+        file_id="AgACAgIAAxkBAAJ...",
+        sha256="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        mime_type="image/jpeg",
+    )
 
 
 def test_load_every_hint_kind():
-    assert retort.load(GPS_HINT_PAYLOAD, GpsHint).latitude == 59.93863
-    assert retort.load(VENUE_HINT_PAYLOAD, VenueHint).title == "Annichkov Bridge"
-    assert retort.load(CONTACT_HINT_PAYLOAD, ContactHint).phone_number == "+79991234567"
+    assert retort.load(GPS_HINT_PAYLOAD, GpsHint) == GpsHint(latitude=59.93863, longitude=30.31413)
+    assert retort.load(VENUE_HINT_PAYLOAD, VenueHint) == VenueHint(
+        latitude=59.939095,
+        longitude=30.315868,
+        title="Annichkov Bridge",
+        address=" набережная реки Мойки, 20",
+        foursquare_id="4b573975f964a520707c28e5",
+    )
+    assert retort.load(CONTACT_HINT_PAYLOAD, ContactHint) == ContactHint(
+        phone_number="+79991234567",
+        first_name="Иван",
+        last_name="Петров",
+    )
 
 
 def test_load_full_scenario_with_validators():
@@ -298,16 +312,27 @@ def test_load_full_scenario_with_validators():
 
 def test_dump_roundtrip_of_hints():
     hints_list = retort.load(SCENARIO_PAYLOAD, HintsList)
-    dumped = retort.dump(hints_list)
     # Optional fields are dumped even with `None` values,
     # so the dumped data has more keys than the original payload
-    assert dumped["time_hints"][0]["time"] == 150
-    assert dumped["time_hints"][0]["hint"][0] == {"text": "Первая загадка", "type": "text"}
-    photo = dumped["time_hints"][0]["hint"][1]
-    assert photo["file_guid"] == "0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c"
-    assert photo["show_caption_above_media"] is None
+    assert retort.dump(hints_list) == {
+        "time_hints": [
+            {
+                "time": 150,
+                "hint": [
+                    {"text": "Первая загадка", "type": "text"},
+                    {
+                        "caption": "Фото загадки",
+                        "file_guid": "0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c",
+                        "type": "photo",
+                        "show_caption_above_media": None,
+                        "has_spoiler": None,
+                    },
+                ],
+            },
+        ],
+    }
     # And the dumped data can be loaded back
-    assert retort.load(dumped, HintsList) == hints_list
+    assert retort.load(retort.dump(hints_list), HintsList) == hints_list
 
 
 def test_validate_level_id():

@@ -136,11 +136,31 @@ def load_config(data: Dict) -> Config:
 
 
 def test_deeply_nested_tree_is_loaded():
-    config = load_config(TOML_LIKE)
-    assert config.world.width == 100
-    assert config.entity.predator.power == 10
-    assert config.spawn.interval.grass.count == 20
-    assert config.icon.default == "unknown.png"
+    assert load_config(TOML_LIKE) == Config(
+        world=WorldConfig(width=100, hight=80),
+        entity=EntityConfig(
+            herbivore=HerbivoreConfig(nutritional_quality=5),
+            predator=PredatorConfig(hp=150, speed=4, visual_radius=15, power=10),
+            grass=GrassConfig(nutritional_quality=2),
+        ),
+        spawn=SpawnConfig(
+            init=SpawnInitConfig(predator=5, herbivore=50, tree=20, grass=100, rock=10),
+            interval=SpawnIntervalConfig(
+                herbivore=SpawnInterval(interval=10, count=2),
+                grass=SpawnInterval(interval=5, count=20),
+                predator=SpawnInterval(interval=30, count=1),
+            ),
+        ),
+        icon=IconConfig(
+            predator="fox.png",
+            herbivore="rabbit.png",
+            tree="tree.png",
+            grass="grass.png",
+            rock="rock.png",
+            default="unknown.png",
+        ),
+        starve=StarveConfig(power=3),
+    )
 
 
 def test_unannotated_class_attributes_are_not_fields():
