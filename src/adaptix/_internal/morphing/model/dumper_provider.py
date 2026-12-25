@@ -26,6 +26,7 @@ from .basic_gen import (
     get_extra_targets_at_crown,
     get_json_schema_default,
     get_optional_fields_at_list_crown,
+    get_skipped_fields,
     get_wild_extra_targets,
 )
 from .crown_definitions import OutputNameLayout, OutputNameLayoutRequest
@@ -39,7 +40,7 @@ class ModelDumperProvider(DumperProvider, JSONSchemaProvider):
     def provide_dumper(self, mediator: Mediator, request: DumperRequest) -> Dumper:
         shape = self._fetch_shape(mediator, request)
         name_layout = self._fetch_name_layout(mediator, request, shape)
-        fields_dumpers = self._fetch_field_dumpers(mediator, request, shape)
+        fields_dumpers = self._fetch_field_dumpers(mediator, request, shape, name_layout)
         return mediator.cached_call(
             self._make_dumper,
             shape=shape,
@@ -144,7 +145,7 @@ class ModelDumperProvider(DumperProvider, JSONSchemaProvider):
         name_layout = self._fetch_name_layout(mediator, request, shape)
         self._validate_params(shape, name_layout)
 
-        fields_dumpers = self._fetch_field_dumpers(mediator, request, shape)
+        fields_dumpers = self._fetch_field_dumpers(mediator, request, shape, name_layout)
         debug_trail = mediator.mandatory_provide(DebugTrailRequest(loc_stack=request.loc_stack))
         return self._create_model_dumper_gen(
             debug_trail=debug_trail,
@@ -217,15 +218,18 @@ class ModelDumperProvider(DumperProvider, JSONSchemaProvider):
         mediator: Mediator,
         request: LocatedRequest,
         shape: OutputShape,
+        name_layout: OutputNameLayout,
     ) -> Mapping[str, Dumper]:
+        skipped_fields = get_skipped_fields(shape, name_layout)
+        fields = [field for field in shape.fields if field.id not in skipped_fields]
         dumpers = mediator.mandatory_provide_by_iterable(
             [
                 request.append_loc(output_field_to_loc(field))
-                for field in shape.fields
+                for field in fields
             ],
             lambda: "Cannot create dumper for model. Dumpers for some fields cannot be created",
         )
-        return {field.id: dumper for field, dumper in zip(shape.fields, dumpers, strict=True)}
+        return {field.id: dumper for field, dumper in zip(fields, dumpers, strict=True)}
 
     def _validate_params(self, shape: OutputShape, name_layout: OutputNameLayout) -> None:
         optional_fields_at_list_crown = get_optional_fields_at_list_crown(
