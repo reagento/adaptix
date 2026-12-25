@@ -111,10 +111,17 @@ def test_as_is_loader_passes_objects_through():
 
 def test_invalid_field_produces_error():
     # The custom mapping loader raises a plain exception group, not AggregateLoadError
+    # The `AttributeError` message is built from the real object type, because
+    # CPython and PyPy name it differently (`'types.SimpleNamespace'` vs `'SimpleNamespace'`)
+    try:
+        getattr(SimpleNamespace(description="no asnum"), "asnum")  # noqa: B009
+    except AttributeError as attribute_error:
+        attribute_error_message = str(attribute_error)
+
     raises_exc(
         CompatExceptionGroup(
             f"while loading model <class '{PeerOptions.__module__}.PeerOptions'>",
-            [with_trail(AttributeError("'types.SimpleNamespace' object has no attribute 'asnum'"), ["asnum"])],
+            [with_trail(AttributeError(attribute_error_message), ["asnum"])],
         ),
         lambda: retort.load(SimpleNamespace(description="no asnum"), PeerOptions),
     )
