@@ -19,7 +19,7 @@ from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 @dataclass
 class WorldConfig:
     width: int
-    hight: int
+    height: int
 
 
 @dataclass
@@ -105,7 +105,7 @@ class Config:
 
 
 TOML_LIKE: Dict = {
-    "world": {"width": 100, "hight": 80},
+    "world": {"width": 100, "height": 80},
     "entity": {
         "herbivore": {"nutritional_quality": 5},
         "predator": {"hp": 150, "speed": 4, "visual_radius": 15, "power": 10},
@@ -137,7 +137,7 @@ def load_config(data: Dict) -> Config:
 
 def test_deeply_nested_tree_is_loaded():
     assert load_config(TOML_LIKE) == Config(
-        world=WorldConfig(width=100, hight=80),
+        world=WorldConfig(width=100, height=80),
         entity=EntityConfig(
             herbivore=HerbivoreConfig(nutritional_quality=5),
             predator=PredatorConfig(hp=150, speed=4, visual_radius=15, power=10),
