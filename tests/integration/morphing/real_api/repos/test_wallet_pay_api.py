@@ -1,0 +1,240 @@
+# source: https://github.com/pypchuk/wallet_pay
+"""Adaptation of the `wallet_pay` client for the Yandex Wallet payment API.
+
+The library models payment webhooks (`Update`) and API responses with plain
+dataclasses that use camelCase field names, enums for statuses and currency
+codes, and loads the whole webhook body as `list[Update]`.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import Enum
+from typing import List, Optional
+
+from tests_helpers import raises_exc, with_trail
+
+from adaptix import P, Retort, loader, name_mapping
+from adaptix.load_error import AggregateLoadError, BadVariantLoadError
+
+
+class CurrencyCode(Enum):
+    TON = "TON"
+    BTC = "BTC"
+    USDT = "USDT"
+    EUR = "EUR"
+    USD = "USD"
+    RUB = "RUB"
+
+
+class OrderStatus(Enum):
+    ACTIVE = "ACTIVE"
+    EXPIRED = "EXPIRED"
+    PAID = "PAID"
+    CANCELLED = "CANCELLED"
+
+
+class UpdateType(Enum):
+    ORDER_FAILED = "ORDER_FAILED"
+    ORDER_PAID = "ORDER_PAID"
+
+
+@dataclass
+class MoneyAmount:
+    currency: CurrencyCode
+    amount: int
+
+
+@dataclass
+class PaymentOption:
+    id: str
+    title: str
+
+
+@dataclass
+class UpdatePayload:
+    id: int
+    number: str
+    external_id: str
+    order_amount: MoneyAmount
+    order_completed_date_time: datetime
+    status: Optional[OrderStatus] = None
+    custom_data: Optional[str] = None
+    selected_payment_option: Optional[PaymentOption] = None
+
+
+@dataclass
+class Update:
+    event_date_time: datetime
+    event_id: int
+    type: UpdateType
+    payload: UpdatePayload
+
+
+WEBHOOK_BODY = [
+    {
+        "eventDateTime": "2024-03-01T10:20:30Z",
+        "eventId": 123456,
+        "type": "ORDER_PAID",
+        "payload": {
+            "id": 987654,
+            "number": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+            "externalId": "order-42",
+            "orderAmount": {"currency": "USD", "amount": 1500},
+            "orderCompletedDateTime": "2024-03-01T10:19:59Z",
+            "status": "PAID",
+            "customData": "promo-spring",
+            "selectedPaymentOption": {"id": "wallet", "title": "Wallet"},
+        },
+    },
+]
+
+
+def build_retort() -> Retort:
+    return Retort(
+        recipe=[
+            name_mapping(
+                UpdatePayload,
+                map={
+                    "external_id": "externalId",
+                    "order_amount": "orderAmount",
+                    "order_completed_date_time": "orderCompletedDateTime",
+                    "custom_data": "customData",
+                    "selected_payment_option": "selectedPaymentOption",
+                },
+            ),
+            name_mapping(Update, map={"event_date_time": "eventDateTime", "event_id": "eventId"}),
+            loader(datetime, lambda value: datetime.fromisoformat(value.replace("Z", "+00:00"))),
+        ],
+    )
+
+
+def test_webhook_list_is_loaded():
+    updates = build_retort().load(WEBHOOK_BODY, List[Update])
+    assert updates == [
+        Update(
+            event_date_time=datetime(2024, 3, 1, 10, 20, 30, tzinfo=timezone.utc),
+            event_id=123456,
+            type=UpdateType.ORDER_PAID,
+            payload=UpdatePayload(
+                id=987654,
+                number="a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                external_id="order-42",
+                order_amount=MoneyAmount(currency=CurrencyCode.USD, amount=1500),
+                order_completed_date_time=datetime(2024, 3, 1, 10, 19, 59, tzinfo=timezone.utc),
+                status=OrderStatus.PAID,
+                custom_data="promo-spring",
+                selected_payment_option=PaymentOption(id="wallet", title="Wallet"),
+            ),
+        ),
+    ]
+
+
+def test_optional_fields_stay_none():
+    body = [
+        {
+            "eventDateTime": "2024-03-01T10:20:30Z",
+            "eventId": 1,
+            "type": "ORDER_FAILED",
+            "payload": {
+                "id": 2,
+                "number": "x",
+                "externalId": "order-1",
+                "orderAmount": {"currency": "RUB", "amount": 100},
+                "orderCompletedDateTime": "2024-03-01T10:00:00Z",
+            },
+        },
+    ]
+    assert build_retort().load(body, List[Update]) == [
+        Update(
+            event_date_time=datetime(2024, 3, 1, 10, 20, 30, tzinfo=timezone.utc),
+            event_id=1,
+            type=UpdateType.ORDER_FAILED,
+            payload=UpdatePayload(
+                id=2,
+                number="x",
+                external_id="order-1",
+                order_amount=MoneyAmount(currency=CurrencyCode.RUB, amount=100),
+                order_completed_date_time=datetime(2024, 3, 1, 10, 0, tzinfo=timezone.utc),
+            ),
+        ),
+    ]
+
+
+def test_datetime_is_parsed_with_timezone():
+    update = build_retort().load(WEBHOOK_BODY, List[Update])[0]
+    assert update.payload.order_completed_date_time == datetime(2024, 3, 1, 10, 19, 59, tzinfo=timezone.utc)
+
+
+def test_unknown_enum_member_produces_load_error():
+    body = [
+        {
+            "eventDateTime": "2024-03-01T10:20:30Z",
+            "eventId": 1,
+            "type": "SOMETHING_NEW",
+            "payload": {
+                "id": 2,
+                "number": "x",
+                "externalId": "order-1",
+                "orderAmount": {"currency": "RUB", "amount": 100},
+                "orderCompletedDateTime": "2024-03-01T10:00:00Z",
+            },
+        },
+    ]
+    raises_exc(
+        AggregateLoadError(
+            "while loading iterable <class 'list'>",
+            [
+                with_trail(
+                    AggregateLoadError(
+                        f"while loading model <class '{Update.__module__}.Update'>",
+                        [
+                            with_trail(
+                                BadVariantLoadError(["ORDER_FAILED", "ORDER_PAID"], "SOMETHING_NEW"),
+                                ["type"],
+                            ),
+                        ],
+                    ),
+                    [0],
+                ),
+            ],
+        ),
+        lambda: build_retort().load(body, List[Update]),
+    )
+
+
+def test_request_is_dumped_back_to_json():
+    @dataclass
+    class ConfirmPayment:
+        merchant_id: int
+        order_number: str
+        api_key: str
+
+    retort = Retort(
+        recipe=[
+            name_mapping(
+                ConfirmPayment,
+                map={"merchant_id": "merchantId", "order_number": "orderNumber", "api_key": "apiKey"},
+            ),
+        ],
+    )
+    request = ConfirmPayment(merchant_id=123, order_number="abc", api_key="secret")
+    dumped = retort.dump(request, ConfirmPayment)
+    assert dumped == {"merchantId": 123, "orderNumber": "abc", "apiKey": "secret"}
+
+
+def test_order_amount_response_with_field_loader():
+    @dataclass
+    class OrderAmount:
+        total_amount: int
+
+    @dataclass
+    class GetOrderAmount:
+        status: str
+        message: Optional[str] = None
+        data: Optional[OrderAmount] = None
+
+    retort = Retort(recipe=[loader(P[OrderAmount].total_amount, lambda value: int(value))])
+    assert retort.load({"status": "SUCCESS", "data": {"total_amount": 42}}, GetOrderAmount) == GetOrderAmount(
+        status="SUCCESS",
+        data=OrderAmount(total_amount=42),
+    )
