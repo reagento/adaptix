@@ -82,9 +82,11 @@ RULES = [
         error_msg="Use type_tools.get_generic_args() instead of typing.get_args()",
         exclude=[
             "src/adaptix/_internal/type_tools/fundamentals.py",
-            # a faithful adaptation of the retejo package code, which uses
+            # faithful adaptations of open source package code, which uses
             # the raw typing functions
             "tests/integration/open_source_repos/test_di_factory_wrapper.py",
+            "tests/integration/open_source_repos/test_http_serialization.py",
+            "tests/integration/open_source_repos/test_messenger_updates.py",
         ],
     ),
     ImportRule(
@@ -94,6 +96,8 @@ RULES = [
         exclude=[
             "src/adaptix/_internal/type_tools/fundamentals.py",
             "tests/integration/open_source_repos/test_di_factory_wrapper.py",
+            "tests/integration/open_source_repos/test_http_serialization.py",
+            "tests/integration/open_source_repos/test_messenger_updates.py",
         ],
     ),
 ]

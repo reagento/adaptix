@@ -2,6 +2,7 @@
 # HTTP client library: the adaptix serializer builds a retort with the `Omitted`
 # sentinel for optional query parameters, a custom dumper for uploaded files
 # and keeps `bytes` payloads in a special representation.
+import typing
 from dataclasses import dataclass
 from typing import Annotated, Any, List, Optional, TypeAlias, TypeVar
 
@@ -18,7 +19,6 @@ from adaptix import (
 from adaptix._internal.morphing.generic_provider import TypeHintTagsUnwrappingProvider
 from adaptix._internal.provider.loc_stack_filtering import LocStackChecker
 from adaptix._internal.provider.loc_stack_tools import find_owner_with_field
-from adaptix._internal.type_tools.fundamentals import get_generic_args, strip_alias
 
 T = TypeVar("T")
 
@@ -39,8 +39,8 @@ Raw: TypeAlias = Annotated[T, RawMarker()]
 
 
 def get_marker(tp: Any) -> Optional[Marker]:
-    if strip_alias(tp) is Annotated:
-        for arg in get_generic_args(tp)[1:]:
+    if typing.get_origin(tp) is Annotated:
+        for arg in typing.get_args(tp)[1:]:
             if isinstance(arg, Marker):
                 return arg
     return None
