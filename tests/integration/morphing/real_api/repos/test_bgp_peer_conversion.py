@@ -181,25 +181,29 @@ device_converter = get_converter(
 
 
 def test_converter_links_one_field_into_several_targets():
-    device = device_converter(ApiDevice(name="router-1", status="active"))
-    assert device.hostname == "router-1"
-    assert device.fqdn == "router-1"
+    assert device_converter(ApiDevice(name="router-1", status="active")) == NetboxDevice(
+        hostname="router-1",
+        # one source field feeds two target fields
+        fqdn="router-1",
+        breed="ACTIVE",
+        interfaces=[],
+        storage=storage,
+        notes=None,
+    )
 
 
 def test_converter_fills_unavailable_fields_with_constants():
-    device = device_converter(ApiDevice(name="router-1", status="active"))
-    # `interfaces` is absent in the API model, the factory provides a fresh list
-    assert device.interfaces == []
+    # `interfaces` is absent in the API model, the factory provides a fresh list;
     # `storage` is the constant from the converter closure
+    device = device_converter(ApiDevice(name="router-1", status="active"))
+    assert device.interfaces == []
     assert device.storage is storage
-    assert device.breed == "ACTIVE"
 
 
 def test_allow_unlinked_optional_permits_unlinked_field():
     # `notes` has no link at all; without `allow_unlinked_optional` the
     # converter refuses to build, with the policy it falls back to the default
-    device = device_converter(ApiDevice(name="router-1", status="active"))
-    assert device.notes is None
+    assert device_converter(ApiDevice(name="router-1", status="active")).notes is None
 
 
 def test_unlinked_optional_field_requires_explicit_policy():
