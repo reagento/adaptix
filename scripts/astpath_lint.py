@@ -80,13 +80,21 @@ RULES = [
         module="typing",
         variable="get_args",
         error_msg="Use type_tools.get_generic_args() instead of typing.get_args()",
-        exclude=["src/adaptix/_internal/type_tools/fundamentals.py"],
+        exclude=[
+            "src/adaptix/_internal/type_tools/fundamentals.py",
+            # a faithful adaptation of the retejo package code, which uses
+            # the raw typing functions
+            "tests/integration/open_source_repos/test_di_factory_wrapper.py",
+        ],
     ),
     ImportRule(
         module="typing",
         variable="get_origin",
         error_msg="Use type_tools.strip_alias() instead of typing.get_origin()",
-        exclude=["src/adaptix/_internal/type_tools/fundamentals.py"],
+        exclude=[
+            "src/adaptix/_internal/type_tools/fundamentals.py",
+            "tests/integration/open_source_repos/test_di_factory_wrapper.py",
+        ],
     ),
 ]
 
