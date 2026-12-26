@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from dirty_equals import IsList, IsStr
 
-from adaptix import P, Retort, name_mapping, validator
+from adaptix import P, name_mapping, validator
 
 PositiveInt = NewType("PositiveInt", int)
 PositiveFloat = NewType("PositiveFloat", float)
@@ -120,38 +120,36 @@ def create_plural_stripper(*, exclude: Sequence[str] = (), suffixes: Iterable[st
     )
 
 
-retort = Retort(
-    recipe=[
-        name_mapping(
-            OLSearchResponse,
-            map={
-                "query": "q",
-                "num_found_exact": "numFoundExact",
+RECIPE = [
+    name_mapping(
+        OLSearchResponse,
+        map={
+            "query": "q",
+            "num_found_exact": "numFoundExact",
+        },
+    ),
+    name_mapping(
+        OLDoc,
+        map=[
+            {
+                "reading_log_count": "readinglog_count",
+                "version": "_version_",
             },
-        ),
-        name_mapping(
-            OLDoc,
-            map=[
-                {
-                    "reading_log_count": "readinglog_count",
-                    "version": "_version_",
-                },
-                create_plural_stripper(exclude=["redirects", "ebook_access"]),
-            ],
-            omit_default=~P["has_fulltext", "edition_count"],
-            extra_in="extra_data",
-            extra_out="extra_data",
-        ),
-        validator(
-            PositiveInt,
-            lambda x: x >= 0,
-        ),
-        validator(
-            PositiveFloat,
-            lambda x: x >= 0,
-        ),
-    ],
-)
+            create_plural_stripper(exclude=["redirects", "ebook_access"]),
+        ],
+        omit_default=~P["has_fulltext", "edition_count"],
+        extra_in="extra_data",
+        extra_out="extra_data",
+    ),
+    validator(
+        PositiveInt,
+        lambda x: x >= 0,
+    ),
+    validator(
+        PositiveFloat,
+        lambda x: x >= 0,
+    ),
+]
 
 
 def load_data():
@@ -160,10 +158,10 @@ def load_data():
         return json.loads(f.read())
 
 
-def test_load():
+def test_load(base_retort):
     data = load_data()
     data["docs"] = data["docs"][:1]
-    loaded_response = retort.load(data, OLSearchResponse)
+    loaded_response = base_retort.extend(recipe=RECIPE).load(data, OLSearchResponse)
     assert loaded_response == OLSearchResponse(
         start=0,
         num_found=825,
@@ -269,10 +267,10 @@ def test_load():
     )
 
 
-def test_load_and_dump_equality():
+def test_load_and_dump_equality(base_retort):
     data = load_data()
-    loaded_response = retort.load(data, OLSearchResponse)
-    dumped_response = retort.dump(loaded_response)
+    loaded_response = base_retort.extend(recipe=RECIPE).load(data, OLSearchResponse)
+    dumped_response = base_retort.extend(recipe=RECIPE).dump(loaded_response)
 
     data_to_compare = deepcopy(data)
     data_to_compare.pop("numFound")

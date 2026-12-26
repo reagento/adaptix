@@ -1,10 +1,8 @@
 from dataclasses import dataclass
 
-from adaptix import Retort
 
-
-def test_type_alias():
-    retort = Retort()
+def test_type_alias(base_retort):
+    retort = base_retort
 
     type MyAlias = int
 
@@ -16,8 +14,8 @@ def test_type_alias():
     assert retort.dump(Foo(bar=10)) == {"bar": 10}
 
 
-def test_type_alias_type_vars():
-    retort = Retort()
+def test_type_alias_type_vars(base_retort):
+    retort = base_retort
 
     type MyAlias[T] = list[T]
 
@@ -29,8 +27,8 @@ def test_type_alias_type_vars():
     assert retort.dump(Foo(bar=[10])) == {"bar": [10]}
 
 
-def test_type_alias_type_vars_generics():
-    retort = Retort()
+def test_type_alias_type_vars_generics(base_retort):
+    retort = base_retort
 
     type MyAlias[T] = list[T]
 

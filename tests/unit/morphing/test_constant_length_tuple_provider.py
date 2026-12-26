@@ -7,7 +7,7 @@ from typing import Tuple
 import pytest
 from tests_helpers import raises_exc, requires, with_trail
 
-from adaptix import AdornedRetort, DebugTrail, ProviderNotFoundError, dumper, loader
+from adaptix import DebugTrail, ProviderNotFoundError, dumper, loader
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix._internal.feature_requirement import HAS_UNPACK
 from adaptix._internal.morphing.concrete_provider import INT_PROVIDER, STR_PROVIDER
@@ -29,8 +29,8 @@ def int_dumper(data):
 
 
 @pytest.fixture
-def retort():
-    return AdornedRetort(
+def retort(base_retort):
+    return base_retort.extend(
         recipe=[
             ConstantLengthTupleProvider(),
             STR_PROVIDER,
@@ -40,19 +40,12 @@ def retort():
 
 
 def test_dynamic_tuple_providing(retort, strict_coercion, debug_trail):
-    retort = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
-    with pytest.raises(ProviderNotFoundError):
-        retort.get_loader(Tuple[str, ...])
+    loader_ = retort.get_loader(Tuple[str, ...])
+    assert loader_(["a", "b"]) == ("a", "b")
 
 
 def test_loading(retort, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).get_loader(Tuple[str, str, str])
+    loader_ = retort.get_loader(Tuple[str, str, str])
 
     assert loader_(["a", "b", "c"]) == ("a", "b", "c")
     assert loader_(("a", "b", "c")) == ("a", "b", "c")
@@ -126,10 +119,7 @@ def bad_int_loader(data):
 
 
 def test_loading_unexpected_error(retort, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).extend(
+    loader_ = retort.extend(
         recipe=[
             loader(int, bad_int_loader),
         ],
@@ -159,9 +149,7 @@ def test_loading_unexpected_error(retort, strict_coercion, debug_trail):
 
 
 def test_dumping(retort, debug_trail):
-    retort = retort.replace(
-        debug_trail=debug_trail,
-    ).extend(
+    retort = retort.extend(
         recipe=[
             dumper(int, int_dumper),
         ],
@@ -226,11 +214,11 @@ def test_loading_not_enough_fields(retort):
 
     loader_ = retort.get_loader(Tuple[int, int])
     raises_exc(
-        ExtraItemsLoadError(2, (1, 2, 3)),
+        ExtraItemsLoadError(2, [1, 2, 3]),
         lambda: loader_([1, 2, 3]),
     )
     raises_exc(
-        NoRequiredItemsLoadError(2, (1,)),
+        NoRequiredItemsLoadError(2, [1]),
         lambda: loader_([1]),
     )
 

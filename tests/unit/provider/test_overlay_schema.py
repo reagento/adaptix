@@ -4,7 +4,7 @@ from typing import Callable, Iterable
 import pytest
 from tests_helpers import full_match
 
-from adaptix import AdornedRetort, Chain, Mediator, Omittable, Omitted, Provider, Request, bound
+from adaptix import Chain, Mediator, Omittable, Omitted, Provider, Request, Retort, bound
 from adaptix._internal.common import VarTuple
 from adaptix._internal.provider.loc_stack_filtering import LocStack
 from adaptix._internal.provider.location import TypeHintLoc
@@ -41,8 +41,12 @@ class SampleRequestProvider(MethodsProvider):
         return self.provide_action(mediator)
 
 
-def provide_overlay_schema(recipe: Iterable[Provider], provide_action: Callable[[Mediator], MySchema]) -> MySchema:
-    retort = AdornedRetort(
+def provide_overlay_schema(
+    base_retort: Retort,
+    recipe: Iterable[Provider],
+    provide_action: Callable[[Mediator], MySchema],
+) -> MySchema:
+    retort = base_retort.extend(
         recipe=[
             *recipe,
             SampleRequestProvider(provide_action),
@@ -65,8 +69,9 @@ def provide_myclass1(mediator):
     return provide_schema(MyOverlay, mediator, LocStack(TypeHintLoc(object)))
 
 
-def test_simple():
+def test_simple(base_retort):
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             OverlayProvider(
                 overlays=[
@@ -85,8 +90,9 @@ def test_simple():
     )
 
 
-def test_chaining():
+def test_chaining(base_retort):
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             OverlayProvider(
                 overlays=[
@@ -114,6 +120,7 @@ def test_chaining():
     )
 
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             OverlayProvider(
                 overlays=[
@@ -141,6 +148,7 @@ def test_chaining():
     )
 
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             OverlayProvider(
                 overlays=[
@@ -168,6 +176,7 @@ def test_chaining():
     )
 
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             OverlayProvider(
                 overlays=[
@@ -195,6 +204,7 @@ def test_chaining():
     )
 
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             OverlayProvider(
                 overlays=[
@@ -222,8 +232,9 @@ def test_chaining():
     )
 
 
-def test_typehint_location():
+def test_typehint_location(base_retort):
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             bound(
                 MyClass2,
@@ -257,6 +268,7 @@ def test_typehint_location():
     )
 
     assert provide_overlay_schema(
+        base_retort,
         recipe=[
             bound(
                 MyClass2,
@@ -302,12 +314,13 @@ def test_typehint_location():
     )
 
 
-def test_omitted_fields():
+def test_omitted_fields(base_retort):
     with pytest.raises(
         ValueError,
         match=full_match("Cannot create schema because overlay contains omitted values at ['number']"),
     ):
         provide_overlay_schema(
+            base_retort,
             recipe=[
                 OverlayProvider(
                     overlays=[

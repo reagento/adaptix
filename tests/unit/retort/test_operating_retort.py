@@ -4,12 +4,10 @@ from typing import List
 import pytest
 from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import Retort
 from adaptix.conversion import get_converter
 
 
-def test_cannot_produce_loader():
-    retort = Retort()
+def test_cannot_produce_loader(base_retort):
 
     @dataclass
     class Stub:
@@ -18,7 +16,7 @@ def test_cannot_produce_loader():
         f3: memoryview
 
     raises_exc_text(
-        lambda: retort.get_loader(Stub),
+        lambda: base_retort.get_loader(Stub),
         """
         adaptix.ProviderNotFoundError: Cannot produce loader for type <class '__main__.Stub'>
           × Cannot create loader for model. Loaders for some fields cannot be created
@@ -35,8 +33,7 @@ def test_cannot_produce_loader():
     )
 
 
-def test_cannot_produce_dumper():
-    retort = Retort()
+def test_cannot_produce_dumper(base_retort):
 
     @dataclass
     class Stub:
@@ -45,7 +42,7 @@ def test_cannot_produce_dumper():
         f3: memoryview
 
     raises_exc_text(
-        lambda: retort.get_dumper(Stub),
+        lambda: base_retort.get_dumper(Stub),
         """
         adaptix.ProviderNotFoundError: Cannot produce dumper for type <class '__main__.Stub'>
           × Cannot create dumper for model. Dumpers for some fields cannot be created

@@ -5,7 +5,7 @@ from typing import DefaultDict, List
 import pytest
 from tests_helpers import raises_exc, requires, with_trail
 
-from adaptix import DebugTrail, Retort, default_dict, dumper, loader
+from adaptix import DebugTrail, default_dict, dumper, loader
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix._internal.feature_requirement import HAS_PY_315
 from adaptix._internal.morphing.load_error import AggregateLoadError
@@ -20,8 +20,8 @@ def string_dumper(data):
 
 
 @pytest.fixture
-def retort():
-    return Retort(
+def retort(base_retort):
+    return base_retort.extend(
         recipe=[
             dumper(str, string_dumper),
         ],
@@ -42,10 +42,7 @@ def mapping_type(request):
 
 
 def test_loading(retort, mapping_type, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).get_loader(
+    loader_ = retort.get_loader(
         mapping_type[str, str],
     )
 
@@ -107,10 +104,7 @@ def bad_string_loader(data):
 
 
 def test_loader_unexpected_error(retort, mapping_type, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).extend(
+    loader_ = retort.extend(
         recipe=[
             loader(str, bad_string_loader),
         ],
@@ -154,9 +148,7 @@ def test_loader_unexpected_error(retort, mapping_type, strict_coercion, debug_tr
 
 
 def test_dumping(retort, mapping_type, debug_trail):
-    dumper_ = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+    dumper_ = retort.get_dumper(
         mapping_type[str, str],
     )
 
@@ -191,10 +183,7 @@ def test_dumping(retort, mapping_type, debug_trail):
 
 
 def test_defaultdict_loading(retort, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).get_loader(
+    loader_ = retort.get_loader(
         DefaultDict[str, str],
     )
 
@@ -203,10 +192,7 @@ def test_defaultdict_loading(retort, strict_coercion, debug_trail):
 
 def test_defaultdict_loader(retort, strict_coercion, debug_trail):
     default_factory = list
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).extend(
+    loader_ = retort.extend(
         recipe=[
             default_dict(defaultdict, default_factory=default_factory),
         ],
@@ -217,9 +203,7 @@ def test_defaultdict_loader(retort, strict_coercion, debug_trail):
 
 
 def test_defaultdict_dumping(retort, debug_trail):
-    dumper_ = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+    dumper_ = retort.get_dumper(
         DefaultDict[str, str],
     )
 
@@ -227,8 +211,8 @@ def test_defaultdict_dumping(retort, debug_trail):
 
 
 @requires(HAS_PY_315)
-def test_frozendict_round_trip(debug_trail):
-    retort = Retort(debug_trail=debug_trail)
+def test_frozendict_round_trip(base_retort):
+    retort = base_retort
     for hint, expected in (
         (frozendict, {"YQ==": "Yg=="}),
         (frozendict[bytes, bytes], {b"a": b"b"}),

@@ -1,16 +1,16 @@
 from attr import Factory, define, field
 from tests_helpers.morphing import JSONSchemaOptItem, assert_morphing
 
-from adaptix import Retort, name_mapping
+from adaptix import name_mapping
 
 
-def test_coordinates(accum):
+def test_coordinates(base_retort):
     @define
     class Coordinates:
         x: int
         y: int
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     assert_morphing(
         retort=retort,
@@ -43,8 +43,8 @@ class WithDependentFactory:
     y = field(default=Factory(lambda self: set(self.x), takes_self=True))
 
 
-def test_with_dependent_factory(accum):
-    retort = Retort(recipe=[accum])
+def test_with_dependent_factory(base_retort):
+    retort = base_retort
 
     loader = retort.get_loader(WithDependentFactory)
     assert loader({}) == WithDependentFactory()
@@ -62,8 +62,8 @@ def test_with_dependent_factory(accum):
     assert dumper(WithDependentFactory(x=[1, 2, 3], y={2, 3})) == {"x": [1, 2, 3], "y": {2, 3}}
 
 
-def test_with_dependent_factory_skipping(accum):
-    retort = Retort(recipe=[accum, name_mapping(omit_default=True)])
+def test_with_dependent_factory_skipping(base_retort):
+    retort = base_retort.extend(recipe=[name_mapping(omit_default=True)])
 
     dumper = retort.get_dumper(WithDependentFactory)
     assert dumper(WithDependentFactory(x=[1, 2, 3], y={2, 3})) == {"x": [1, 2, 3], "y": {2, 3}}

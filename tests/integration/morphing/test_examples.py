@@ -2,8 +2,6 @@ from dataclasses import dataclass
 
 from tests_helpers.morphing import JSONSchemaFork, JSONSchemaOptItem, assert_morphing
 
-from adaptix import Retort
-
 
 @dataclass
 class Book:
@@ -12,8 +10,8 @@ class Book:
     author: str = "Unknown author"
 
 
-def test_readme(accum):
-    retort = Retort(recipe=[accum])
+def test_readme(base_retort):
+    retort = base_retort
 
     assert_morphing(
         retort=retort,

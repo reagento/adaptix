@@ -1,24 +1,22 @@
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
-import pytest
-from tests_helpers import requires, with_trail
+from tests_helpers import raises_exc, requires, with_trail
 from tests_helpers.morphing import JSONSchemaOptItem, assert_load_error, assert_morphing, json_schema_error
 
-from adaptix import DebugTrail, Retort, loader as loader_recipe
+from adaptix import DebugTrail, loader as loader_recipe
 from adaptix._internal.feature_requirement import HAS_PY_315
 from adaptix._internal.morphing.json_schema.schema_model import JSONSchemaType
 from adaptix.load_error import AggregateLoadError, TypeLoadError
-from adaptix.struct_trail import get_trail
 
 
-def test_any(accum):
+def test_any(base_retort):
     @dataclass
     class ExampleAny:
         field1: Any
         field2: Any
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     loader = retort.get_loader(ExampleAny)
     assert loader({"field1": 1, "field2": 1}) == ExampleAny(field1=1, field2=1)
@@ -27,13 +25,13 @@ def test_any(accum):
     assert dumper(ExampleAny(field1=1, field2=1)) == {"field1": 1, "field2": 1}
 
 
-def test_object(accum):
+def test_object(base_retort):
     @dataclass
     class ExampleObject:
         field1: object
         field2: object
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     loader = retort.get_loader(ExampleObject)
     assert loader({"field1": 1, "field2": 1}) == ExampleObject(field1=1, field2=1)
@@ -48,8 +46,8 @@ class ExampleInt:
     field2: int
 
 
-def test_int(accum):
-    retort = Retort(recipe=[accum])
+def test_int(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     assert_morphing(
         retort=retort,
@@ -75,49 +73,42 @@ def test_int(accum):
         },
     )
 
-    assert_load_error(
-        retort=retort,
-        tp=ExampleInt,
-        data={"field1": 1, "field2": "1"},
-        exc=AggregateLoadError(
-            f"while loading model {ExampleInt}",
-            [
-                with_trail(
-                    TypeLoadError(int, "1"),
-                    ["field2"],
+    if strict_coercion:
+        if debug_trail == DebugTrail.ALL:
+            assert_load_error(
+                retort=retort,
+                tp=ExampleInt,
+                data={"field1": 1, "field2": "1"},
+                exc=AggregateLoadError(
+                    f"while loading model {ExampleInt}",
+                    [
+                        with_trail(
+                            TypeLoadError(int, "1"),
+                            ["field2"],
+                        ),
+                    ],
                 ),
-            ],
-        ),
-        json_schema_errors=[
-            json_schema_error.at("field2").type(expected=JSONSchemaType.INTEGER),
-        ],
-    )
+                json_schema_errors=[
+                    json_schema_error.at("field2").type(expected=JSONSchemaType.INTEGER),
+                ],
+            )
+        elif debug_trail == DebugTrail.DISABLE:
+            # strict coercion with disabled debug trail raises the error directly
+            raises_exc(
+                TypeLoadError(int, "1"),
+                lambda: retort.load({"field1": 1, "field2": "1"}, ExampleInt),
+            )
+        else:
+            # strict coercion with first error trail keeps the trail on the error
+            raises_exc(
+                with_trail(TypeLoadError(int, "1"), ["field2"]),
+                lambda: retort.load({"field1": 1, "field2": "1"}, ExampleInt),
+            )
+    else:
+        assert retort.load({"field1": 1, "field2": "1"}, ExampleInt) == ExampleInt(field1=1, field2=1)
 
 
-def test_int_lax_coercion(accum):
-    retort = Retort(recipe=[accum], strict_coercion=False)
-    loader = retort.get_loader(ExampleInt)
-
-    assert loader({"field1": 1, "field2": 1}) == ExampleInt(field1=1, field2=1)
-    assert loader({"field1": 1, "field2": "1"}) == ExampleInt(field1=1, field2=1)
-
-
-def test_int_dt_disable(accum):
-    retort = Retort(recipe=[accum], debug_trail=DebugTrail.DISABLE)
-    loader = retort.get_loader(ExampleInt)
-
-    assert loader({"field1": 1, "field2": 1}) == ExampleInt(field1=1, field2=1)
-
-    with pytest.raises(TypeLoadError) as exc_info:
-        loader({"field1": 1, "field2": "1"})
-
-    assert list(get_trail(exc_info.value)) == []
-
-    dumper = retort.get_dumper(ExampleInt)
-    assert dumper(ExampleInt(field1=1, field2=1)) == {"field1": 1, "field2": 1}
-
-
-def test_int_child():
+def test_int_child(base_retort):
     class CustomInt(int):
         pass
 
@@ -127,16 +118,16 @@ def test_int_child():
     class Model:
         field1: CustomInt = default
 
-    retort = Retort(recipe=[loader_recipe(CustomInt, CustomInt)])
+    retort = base_retort.extend(recipe=[loader_recipe(CustomInt, CustomInt)])
     assert retort.load({}, Model).field1 is default
 
 
 @requires(HAS_PY_315)
-def test_typed_dict_extra_items():
+def test_typed_dict_extra_items(base_retort):
     class Model(TypedDict, extra_items=int):
         value: str
 
-    retort = Retort()
+    retort = base_retort
     data = {"value": "abc", "extra": 1}
     assert retort.load(data, Model) == {"value": "abc"}
     assert retort.dump(data, Model) == {"value": "abc"}

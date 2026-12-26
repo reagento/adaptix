@@ -4,20 +4,20 @@ from uuid import UUID
 
 from pydantic import BaseModel, computed_field
 
-from adaptix import Retort, as_is_loader
+from adaptix import as_is_loader
 
 
-def test_basic(accum):
+def test_basic(base_retort):
     class MyModel(BaseModel):
         f1: int
         f2: str
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
     assert retort.load({"f1": 0, "f2": "a"}, MyModel) == MyModel(f1=0, f2="a")
     assert retort.dump(MyModel(f1=0, f2="a")) == {"f1": 0, "f2": "a"}
 
 
-def test_all_field_kinds(accum):
+def test_all_field_kinds(base_retort):
     class MyModel(BaseModel):
         a: int
 
@@ -32,12 +32,12 @@ def test_all_field_kinds(accum):
             super().__init__(**kwargs)
             self._c = 2
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
     assert retort.load({"a": 0}, MyModel) == MyModel(a=0)
     assert retort.dump(MyModel(a=0)) == {"a": 0, "b": "b_value"}
 
 
-def test_generic():
+def test_generic(base_retort):
     T1 = TypeVar("T1")
     T2 = TypeVar("T2")
 
@@ -65,7 +65,7 @@ def test_generic():
         id: str
         unread_messages: int
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[
             as_is_loader(UUID),
         ],

@@ -1,7 +1,6 @@
 from msgspec import Struct, ValidationError
 from tests_helpers import raises_exc, with_cause
 
-from adaptix import Retort
 from adaptix._internal.integrations.msgspec.native import native_msgspec
 from adaptix._internal.morphing.load_error import LoadError
 
@@ -12,12 +11,12 @@ def create_stub_validation_error():
     return error
 
 
-def test_validation_without_params():
+def test_validation_without_params(base_retort):
     class MyModel(Struct):
         a: int
         b: str
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[native_msgspec(MyModel)],
     )
 
@@ -29,12 +28,12 @@ def test_validation_without_params():
     )
 
 
-def test_with_conversion_params():
+def test_with_conversion_params(base_retort):
     class MyModel(Struct):
         a: int
         b: str
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[native_msgspec(MyModel, convert={"strict": True})],
     )
 
@@ -49,12 +48,12 @@ def test_with_conversion_params():
     assert dumper_(MyModel(a=1, b="value")) == {"a": 1, "b": "value"}
 
 
-def test_to_builtins_with_params():
+def test_to_builtins_with_params(base_retort):
     class MyModel(Struct):
         a: int
         b: str
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[native_msgspec(MyModel, to_builtins={"str_keys": False})],
     )
 

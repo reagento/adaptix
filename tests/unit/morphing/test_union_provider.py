@@ -6,7 +6,7 @@ import pytest
 from tests_helpers import raises_exc
 from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import DebugTrail, Omitted, Retort, as_sentinel, dumper, loader
+from adaptix import DebugTrail, Omitted, as_sentinel, dumper, loader
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix._internal.feature_requirement import HAS_UNION_TYPE_MERGED
 from adaptix._internal.morphing.load_error import BadVariantLoadError, LoadError, TypeLoadError, UnionLoadError
@@ -21,13 +21,10 @@ def _norm_union_tp(tp):
     return normalize_type(tp).source
 
 
-def test_loading(strict_coercion, debug_trail):
+def test_loading(base_retort, strict_coercion, debug_trail):
     union_tp = _norm_union_tp(Union[int, str])
-    retort = Retort()
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).get_loader(
+    retort = base_retort
+    loader_ = retort.get_loader(
         union_tp,
     )
 
@@ -67,18 +64,15 @@ def bad_int_loader(data):
     raise TypeError  # must raise LoadError instance (TypeLoadError)
 
 
-def test_loading_unexpected_error(strict_coercion, debug_trail):
+def test_loading_unexpected_error(base_retort, strict_coercion, debug_trail):
     union_tp = _norm_union_tp(Union[int, str])
-    retort = Retort()
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).extend(
+    retort = base_retort.extend(
         recipe=[
             loader(str, bad_string_loader),
             loader(int, bad_int_loader),
         ],
-    ).get_loader(
+    )
+    loader_ = retort.get_loader(
         union_tp,
     )
 
@@ -100,11 +94,9 @@ def test_loading_unexpected_error(strict_coercion, debug_trail):
         )
 
 
-def test_dumping(debug_trail):
-    retort = Retort()
-    dumper_ = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+def test_dumping(base_retort, debug_trail):
+    retort = base_retort
+    dumper_ = retort.get_dumper(
         Union[int, str],
     )
 
@@ -112,11 +104,9 @@ def test_dumping(debug_trail):
     assert dumper_("a") == "a"
 
 
-def test_dumping_of_none(debug_trail):
-    retort = Retort()
-    dumper_ = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+def test_dumping_of_none(base_retort, debug_trail):
+    retort = base_retort
+    dumper_ = retort.get_dumper(
         Union[int, str, None],
     )
 
@@ -125,7 +115,7 @@ def test_dumping_of_none(debug_trail):
     assert dumper_(None) is None
 
 
-def test_dumping_subclass(debug_trail):
+def test_dumping_subclass(base_retort, debug_trail):
     @dataclass
     class Parent:
         foo: int
@@ -134,9 +124,7 @@ def test_dumping_subclass(debug_trail):
     class Child(Parent):
         bar: int
 
-    dumper_ = Retort(
-        debug_trail=debug_trail,
-    ).get_dumper(
+    dumper_ = base_retort.get_dumper(
         Union[Parent, str],
     )
 
@@ -150,11 +138,9 @@ def test_dumping_subclass(debug_trail):
     )
 
 
-def test_optional_dumping(debug_trail):
-    retort = Retort()
-    opt_dumper = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+def test_optional_dumping(base_retort, debug_trail):
+    retort = base_retort
+    opt_dumper = retort.get_dumper(
         Optional[str],
     )
 
@@ -162,12 +148,12 @@ def test_optional_dumping(debug_trail):
     assert opt_dumper(None) is None
 
 
-def test_bad_optional_dumping(debug_trail):
+def test_bad_optional_dumping(base_retort, debug_trail):
     @dataclass
     class SomeClass:
         field: Union[int, Callable[[int], str]]
 
-    retort = Retort()
+    retort = base_retort
     replaces = {
         "SomeClass": SomeClass.__qualname__,
         "__main__": __name__,
@@ -176,9 +162,7 @@ def test_bad_optional_dumping(debug_trail):
         replaces["Union[int, Callable[[int], str]]"] = "int | Callable[[int], str]"
     raises_exc_text(
         lambda: (
-            retort.replace(
-                debug_trail=debug_trail,
-            ).extend(
+            retort.extend(
                 recipe=[
                     dumper(Callable[[int], str], lambda x: str(x)),
                 ],
@@ -198,13 +182,10 @@ def test_bad_optional_dumping(debug_trail):
     )
 
 
-def test_literal(strict_coercion, debug_trail):
-    retort = Retort()
+def test_literal(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).get_loader(
+    loader_ = retort.get_loader(
         Literal["a", None],
     )
 
@@ -225,9 +206,7 @@ def test_literal(strict_coercion, debug_trail):
             lambda: loader_("b"),
         )
 
-    dumper_ = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+    dumper_ = retort.get_dumper(
         Literal["a", None],
     )
 
@@ -248,18 +227,15 @@ def test_literal(strict_coercion, debug_trail):
     ],
 )
 def test_dump_literal_in_union(
-    strict_coercion,
-    debug_trail,
+    base_retort,
     other_type,
     value,
     expected,
     wrong_value,
 ):
-    retort = Retort()
+    retort = base_retort
 
-    dumper_ = retort.replace(
-        debug_trail=debug_trail,
-    ).get_dumper(
+    dumper_ = retort.get_dumper(
         Union[Literal[200, 300], other_type],
     )
 
@@ -271,11 +247,8 @@ def test_dump_literal_in_union(
         dumper_(wrong_value)
 
 
-def test_sentinel_single_optional(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_sentinel_single_optional(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader_ = retort.get_loader(
        Union[str, None, Omitted],
     )
@@ -291,11 +264,8 @@ def test_sentinel_single_optional(strict_coercion, debug_trail):
     assert dumper_("b") == "b"
 
 
-def test_sentinel_union(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_sentinel_union(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader_ = retort.get_loader(
        Union[str, int, Omitted],
     )
@@ -309,29 +279,26 @@ def test_sentinel_union(strict_coercion, debug_trail):
     assert dumper_(10) == 10
 
 
-def test_sentinel_as_is_dumping(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_sentinel_as_is_dumping(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     dumper_ = retort.get_dumper(
        Union[str, Omitted],
     )
     assert dumper_("a") == "a"
 
 
-def test_optional_dumper_after_filtering_sentinel():
+def test_optional_dumper_after_filtering_sentinel(base_retort):
     callback = Callable[[int], str]
-    retort = Retort(recipe=[dumper(callback, lambda func: func(42))])
+    retort = base_retort.extend(recipe=[dumper(callback, lambda func: func(42))])
     dump = retort.get_dumper(Union[callback, None, Omitted])
 
     assert dump(str) == "42"
     assert dump(None) is None
 
 
-def test_union_dumper_skips_validation_of_sentinel_case():
+def test_union_dumper_skips_validation_of_sentinel_case(base_retort):
     callback = Callable[[int], str]
-    retort = Retort(recipe=[as_sentinel(callback)])
+    retort = base_retort.extend(recipe=[as_sentinel(callback)])
     dump = retort.get_dumper(Union[callback, Decimal, str])
 
     assert dump(Decimal("1.5")) == "1.5"

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from adaptix import Retort, constructor, loader, name_mapping
+from adaptix import constructor, loader, name_mapping
 
 
 @dataclass
@@ -15,8 +15,8 @@ class Device:
         return Device(name, float(x), float(y))
 
 
-def test_simple():
-    retort = Retort(
+def test_simple(base_retort):
+    retort = base_retort.extend(
         recipe=[
             constructor(Device, Device.from_config),
         ],
@@ -28,8 +28,8 @@ def test_simple():
     )
 
 
-def test_name_mapping():
-    retort = Retort(
+def test_name_mapping(base_retort):
+    retort = base_retort.extend(
         recipe=[
             constructor(Device, Device.from_config),
             name_mapping(
@@ -49,8 +49,8 @@ def device_loader(data):
     raise RuntimeError
 
 
-def test_override_loader():
-    retort = Retort(
+def test_override_loader(base_retort):
+    retort = base_retort.extend(
         recipe=[
             constructor(Device, Device.from_config),
             loader(Device, device_loader),
@@ -63,8 +63,8 @@ def test_override_loader():
     )
 
 
-def test_self():
-    retort = Retort(
+def test_self(base_retort):
+    retort = base_retort.extend(
         recipe=[
             constructor(Device, Device),
         ],

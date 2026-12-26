@@ -13,7 +13,6 @@ import pytest
 from tests_helpers import cond_list, raises_exc
 from tests_helpers.morphing import assert_load_error, json_schema_error
 
-from adaptix import Retort
 from adaptix._internal.feature_requirement import HAS_PY_311, IS_PYPY
 from adaptix._internal.morphing.concrete_provider import (
     DatetimeFormatProvider,
@@ -48,15 +47,11 @@ INVALID_INPUT_TIMESTAMP = (
     INVALID_INPUT_ISO_FORMAT,
 )
 def test_invalid_input_iso_format(
-    strict_coercion,
-    debug_trail,
+    base_retort,
     value,
     tp,
 ):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+    retort = base_retort
 
     loader = retort.get_loader(tp)
 
@@ -71,13 +66,10 @@ def test_invalid_input_iso_format(
     INVALID_INPUT_ISO_FORMAT,
 )
 def test_invalid_input_datetime_format(
-    strict_coercion,
-    debug_trail,
+    base_retort,
     value,
 ):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+    retort = base_retort.extend(
         recipe=[
             DatetimeFormatProvider("%Y-%m-%d"),
         ],
@@ -103,15 +95,12 @@ def test_invalid_input_datetime_format(
     INVALID_INPUT_TIMESTAMP,
 )
 def test_invalid_input_timestamp(
-    strict_coercion,
-    debug_trail,
+    base_retort,
     value,
     tp,
     loader,
 ):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+    retort = base_retort.extend(
         recipe=[
             loader,
         ],
@@ -125,11 +114,8 @@ def test_invalid_input_timestamp(
     )
 
 
-def test_iso_format_provider_datetime(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_iso_format_provider_datetime(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(datetime)
     assert loader("2011-11-04") == datetime(2011, 11, 4, 0, 0)
@@ -153,11 +139,8 @@ def test_iso_format_provider_datetime(strict_coercion, debug_trail):
     assert dumper(datetime(2011, 11, 4, 0, 0)) == "2011-11-04T00:00:00"
 
 
-def test_iso_format_provider_date(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_iso_format_provider_date(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(date)
     assert loader("2019-12-04") == date(2019, 12, 4)
@@ -171,11 +154,8 @@ def test_iso_format_provider_date(strict_coercion, debug_trail):
     assert dumper(date(2019, 12, 4)) == "2019-12-04"
 
 
-def test_iso_format_provider_time(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_iso_format_provider_time(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(time)
     assert loader("04:23:01") == time(4, 23, 1)
@@ -195,10 +175,8 @@ def test_iso_format_provider_time(strict_coercion, debug_trail):
     assert dumper(time(4, 23, 1)) == "04:23:01"
 
 
-def test_datetime_format_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_datetime_format_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort.extend(
         recipe=[
             DatetimeFormatProvider("%Y-%m-%d"),
         ],
@@ -223,10 +201,8 @@ def test_datetime_format_provider(strict_coercion, debug_trail):
         timezone(timedelta(hours=3)),
     ],
 )
-def test_datetime_timestamp_provider(strict_coercion, debug_trail, tz: timezone):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_datetime_timestamp_provider(base_retort, strict_coercion, debug_trail, tz: timezone):
+    retort = base_retort.extend(
         recipe=[
             DatetimeTimestampProvider(tz=tz),
         ],
@@ -255,10 +231,8 @@ def test_datetime_timestamp_provider(strict_coercion, debug_trail, tz: timezone)
     assert dumper(dt) == ts
 
 
-def test_date_timestamp_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_date_timestamp_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort.extend(
         recipe=[
             DateTimestampProvider(),
         ],
@@ -288,11 +262,8 @@ def test_date_timestamp_provider(strict_coercion, debug_trail):
     assert dumper(dt) == ts
 
 
-def test_seconds_timedelta_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_seconds_timedelta_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(timedelta)
     assert loader(10) == timedelta(seconds=10)
@@ -309,11 +280,8 @@ def test_seconds_timedelta_provider(strict_coercion, debug_trail):
     assert dumper(timedelta(minutes=10)) == 600
 
 
-def test_none_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_none_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(None)
 
@@ -337,16 +305,12 @@ def test_none_provider(strict_coercion, debug_trail):
     ],
 )
 def test_bytes_like_provider(
-    strict_coercion,
-    debug_trail,
+    base_retort,
     provider_type,
     get_string,
     get_bytes,
 ):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+    retort = base_retort
 
     loader = retort.get_loader(provider_type)
     string = "abcd"
@@ -386,11 +350,8 @@ def test_bytes_like_provider(
     assert dumper(get_bytes(string)) == b64_string.decode()
 
 
-def test_regex_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_regex_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(re.Pattern)
 
@@ -409,11 +370,8 @@ def test_regex_provider(strict_coercion, debug_trail):
     assert dumper(re.compile(r"\w")) == r"\w"
 
 
-def test_int_loader_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_int_loader_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(int)
 
     assert loader(100) == 100
@@ -428,11 +386,8 @@ def test_int_loader_provider(strict_coercion, debug_trail):
         assert loader("100") == 100
 
 
-def test_float_loader_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_float_loader_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(float)
 
     assert loader(100.0) == 100.0
@@ -449,11 +404,8 @@ def test_float_loader_provider(strict_coercion, debug_trail):
 
 
 @pytest.mark.parametrize("tp", [str, *cond_list(HAS_PY_311, lambda: [typing.LiteralString])])
-def test_str_loader_provider(strict_coercion, debug_trail, tp):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_str_loader_provider(base_retort, strict_coercion, debug_trail, tp):
+    retort = base_retort
     loader = retort.get_loader(tp)
 
     assert loader("foo") == "foo"
@@ -464,11 +416,8 @@ def test_str_loader_provider(strict_coercion, debug_trail, tp):
         assert loader(None) == "None"
 
 
-def test_bool_loader_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_bool_loader_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(bool)
 
     assert loader(True) is True  # noqa: FBT003
@@ -487,11 +436,8 @@ def test_bool_loader_provider(strict_coercion, debug_trail):
         assert loader(None) is False
 
 
-def test_decimal_loader_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_decimal_loader_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(Decimal)
 
     assert loader("100") == Decimal("100")
@@ -514,11 +460,8 @@ def test_decimal_loader_provider(strict_coercion, debug_trail):
         raises_exc(ValueLoadError(description, []), lambda: loader([]))
 
 
-def test_fraction_loader_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_fraction_loader_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(Fraction)
 
     assert loader("100") == Fraction("100")
@@ -529,11 +472,8 @@ def test_fraction_loader_provider(strict_coercion, debug_trail):
     raises_exc(TypeLoadError(Union[str, Fraction], []), lambda: loader([]))
 
 
-def test_complex_loader_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_complex_loader_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(complex)
 
     assert loader("100") == complex("100")
@@ -543,11 +483,8 @@ def test_complex_loader_provider(strict_coercion, debug_trail):
     raises_exc(TypeLoadError(Union[str, complex], []), lambda: loader([]))
 
 
-def test_zone_info_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_zone_info_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     loader = retort.get_loader(ZoneInfo)
     assert loader("Pacific/Kwajalein") == ZoneInfo("Pacific/Kwajalein")
     raises_exc(TypeLoadError(str, None), lambda: loader(None))

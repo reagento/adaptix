@@ -5,10 +5,8 @@ from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, registry, relationship
 from tests_helpers import sqlalchemy_equals
 
-from adaptix import Retort
 
-
-def test_simple(accum):
+def test_simple(base_retort):
     mapper_registry = registry()
 
     @mapper_registry.mapped
@@ -21,7 +19,7 @@ def test_simple(accum):
 
         __eq__ = sqlalchemy_equals
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     loader = retort.get_loader(Book)
     assert loader({"id": 1, "title": "abc", "price": 100}) == Book(id=1, title="abc", price=100)
@@ -30,7 +28,7 @@ def test_simple(accum):
     assert dumper(Book(id=1, title="abc", price=100)) == {"id": 1, "title": "abc", "price": 100}
 
 
-def test_o2o_relationship(accum):
+def test_o2o_relationship(base_retort):
     mapper_registry = registry()
 
     @mapper_registry.mapped
@@ -53,7 +51,7 @@ def test_o2o_relationship(accum):
 
         __eq__ = sqlalchemy_equals
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     loader = retort.get_loader(Declarative2)
     assert (
@@ -97,7 +95,7 @@ def test_o2o_relationship(accum):
         list,
     ],
 )
-def test_o2m_relationship(accum, list_tp):
+def test_o2m_relationship(list_tp, base_retort):
     mapper_registry = registry()
 
     @mapper_registry.mapped
@@ -120,7 +118,7 @@ def test_o2m_relationship(accum, list_tp):
 
         __eq__ = sqlalchemy_equals
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     loader = retort.get_loader(Declarative2)
     assert (
@@ -137,7 +135,7 @@ def test_o2m_relationship(accum, list_tp):
     )
 
 
-def test_o2o_relationship_with_custom_name_pos(accum):
+def test_o2o_relationship_with_custom_name_pos(base_retort):
     mapper_registry = registry()
 
     @mapper_registry.mapped
@@ -160,7 +158,7 @@ def test_o2o_relationship_with_custom_name_pos(accum):
 
         __eq__ = sqlalchemy_equals
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     loader = retort.get_loader(Declarative2)
     assert (

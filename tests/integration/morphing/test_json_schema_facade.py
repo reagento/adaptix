@@ -4,7 +4,7 @@ import pytest
 from tests_helpers import raises_exc
 from tests_helpers.morphing import JSONSchemaOptItem, assert_morphing
 
-from adaptix import Retort, name_mapping
+from adaptix import name_mapping
 from adaptix._internal.definitions import Direction
 from adaptix._internal.morphing.facade.func import (
     DIALECT_2020_12,
@@ -62,15 +62,15 @@ class SimpleModel:
     [True, False],
     ids=["with_uri", "without_uri"],
 )
-def test_generate_json_schema_dialect_uri(with_dialect_uri: bool):  # noqa: FBT001
-    schema = generate_json_schema(Retort(), SimpleModel, Direction.INPUT, with_dialect_uri=with_dialect_uri)
+def test_generate_json_schema_dialect_uri(with_dialect_uri: bool, base_retort):  # noqa: FBT001
+    schema = generate_json_schema(base_retort, SimpleModel, Direction.INPUT, with_dialect_uri=with_dialect_uri)
 
     assert ("$schema" in schema) == with_dialect_uri
 
 
-def test_generate_json_schema_matches_full_expected_shape():
+def test_generate_json_schema_matches_full_expected_shape(base_retort):
     assert_morphing(
-        retort=Retort(),
+        retort=base_retort,
         tp=SimpleModel,
         data={"name": "foo", "value": 1},
         loaded=SimpleModel(name="foo", value=1),
@@ -93,9 +93,9 @@ def test_generate_json_schema_matches_full_expected_shape():
     )
 
 
-def test_generate_json_schema_custom_ref_prefix():
+def test_generate_json_schema_custom_ref_prefix(base_retort):
     schema = generate_json_schema(
-        Retort(), SimpleModel, Direction.INPUT,
+        base_retort, SimpleModel, Direction.INPUT,
         local_ref_prefix="#/components/schemas/",
     )
 
@@ -124,9 +124,9 @@ class _PrefixRefGenerator(RefGenerator):
         ),
     ],
 )
-def test_generate_json_schema_custom_resolver(resolver, occupied_refs, expected_ref):
+def test_generate_json_schema_custom_resolver(resolver, occupied_refs, expected_ref, base_retort):
     schema = generate_json_schema(
-        Retort(), SimpleModel, Direction.INPUT,
+        base_retort, SimpleModel, Direction.INPUT,
         resolver=resolver,
         occupied_refs=occupied_refs,
     )
@@ -146,8 +146,8 @@ class ListModel:
     b: ListItem
 
 
-def test_generate_json_schema_prefix_items_dedupes_shared_ref():
-    retort = Retort(recipe=[name_mapping(ListModel, as_list=True)])
+def test_generate_json_schema_prefix_items_dedupes_shared_ref(base_retort):
+    retort = base_retort.extend(recipe=[name_mapping(ListModel, as_list=True)])
 
     schema = generate_json_schema(retort, ListModel, Direction.INPUT)
 
@@ -175,8 +175,8 @@ class Post:
     tag: Tag
 
 
-def test_generate_schemas_namespace_deduplicates_shared_types():
-    retort = Retort()
+def test_generate_schemas_namespace_deduplicates_shared_types(base_retort):
+    retort = base_retort
 
     defs, schemas = generate_json_schemas_namespace([
         (retort, Direction.INPUT, Article),
