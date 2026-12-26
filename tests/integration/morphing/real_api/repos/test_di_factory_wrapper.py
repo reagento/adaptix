@@ -245,9 +245,11 @@ def test_method_fields_are_split_by_markers():
     # marked fields are grouped under their marker names; the section of a
     # fully omitted field is an empty dict (the sieves drop the field, but
     # the branch of the crown stays)
-    assert dumped["QueryParam"] == {"chat_id": 42, "disable_notification": None}
-    assert dumped["Body"] == {"text": "hello"}
-    assert dumped["Header"] == {}
+    assert dumped == {
+        "QueryParam": {"chat_id": 42, "disable_notification": None},
+        "Body": {"text": "hello"},
+        "Header": {},
+    }
 
 
 def test_omitted_field_is_not_dumped():
@@ -257,14 +259,20 @@ def test_omitted_field_is_not_dumped():
         SendMessage(chat_id=42, text="hello", idempotency_key=Omitted()),
         SendMessage,
     )
-    assert dumped["QueryParam"] == {"chat_id": 42, "disable_notification": None}
-    assert dumped["Body"] == {"text": "hello"}
-    assert dumped["Header"] == {}
+    assert dumped == {
+        "QueryParam": {"chat_id": 42, "disable_notification": None},
+        "Body": {"text": "hello"},
+        "Header": {},
+    }
     dumped = retort.dump(
         SendMessage(chat_id=42, text="hello", idempotency_key="key-1"),
         SendMessage,
     )
-    assert dumped["Header"] == {"idempotency_key": "key-1"}
+    assert dumped == {
+        "QueryParam": {"chat_id": 42, "disable_notification": None},
+        "Body": {"text": "hello"},
+        "Header": {"idempotency_key": "key-1"},
+    }
 
 
 def test_sentinel_roundtrip():
@@ -301,9 +309,11 @@ def test_marker_bound_dumper_fires_on_every_marked_field():
         SendMessage(chat_id=42, text="hello", idempotency_key="key-1"),
         SendMessage,
     )
-    assert dumped["Header"] == {"idempotency_key": "Bearer key-1"}
-    # unmarked sections are left untouched
-    assert dumped["QueryParam"] == {"chat_id": 42, "disable_notification": None}
+    assert dumped == {
+        "QueryParam": {"chat_id": 42, "disable_notification": None},
+        "Body": {"text": "hello"},
+        "Header": {"idempotency_key": "Bearer key-1"},
+    }
 
 
 def test_unmarked_field_breaks_method_dump():

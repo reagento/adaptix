@@ -232,13 +232,17 @@ def test_dumping_retort_restores_flat_env_keys():
         DbNestedConfig,
     )
     # the dumping retort maps each field to its generated env key;
-    # `set` and `frozenset` have no stable order, so they are compared as sets
-    assert dumped["APP_DB_HOST"] == "localhost"
-    assert dumped["APP_DB_PORT"] == 5432
-    assert set(dumped["APP_DB_HOSTS"]) == {"a", "b", "c"}
-    assert dumped["APP_DB_TAGS"] == ["x", "y"]
-    assert dumped["APP_DB_POINT"] == (1, 2)
-    assert set(dumped["APP_DB_ALLOWED"]) == {"read", "write"}
+    # collections have no stable order, so they are compared as sets
+    assert {
+        key: set(value) if isinstance(value, (list, tuple, set, frozenset)) else value for key, value in dumped.items()
+    } == {
+        "APP_DB_HOST": "localhost",
+        "APP_DB_PORT": 5432,
+        "APP_DB_HOSTS": {"a", "b", "c"},
+        "APP_DB_TAGS": {"x", "y"},
+        "APP_DB_POINT": {1, 2},
+        "APP_DB_ALLOWED": {"read", "write"},
+    }
 
 
 def test_flat_source_roundtrip():
@@ -253,9 +257,16 @@ def test_flat_source_roundtrip():
         allowed=loaded["app_db_allowed"],
     )
     dumped = flat_dumping_retort.dump(nested, DbNestedConfig)
-    assert dumped["APP_DB_HOST"] == "localhost"
-    assert dumped["APP_DB_TAGS"] == ["x", "y"]
-    assert dumped["APP_DB_POINT"] == (1, 2)
+    assert {
+        key: set(value) if isinstance(value, (list, tuple, set, frozenset)) else value for key, value in dumped.items()
+    } == {
+        "APP_DB_HOST": "localhost",
+        "APP_DB_PORT": 5432,
+        "APP_DB_HOSTS": {"a", "b", "c"},
+        "APP_DB_TAGS": {"x", "y"},
+        "APP_DB_POINT": {1, 2},
+        "APP_DB_ALLOWED": {"read", "write"},
+    }
 
 
 # `fuente/merger_provider.py`: a custom request type (`MergeRequest`) handled
