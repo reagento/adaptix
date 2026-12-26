@@ -73,10 +73,7 @@ def test_int(base_retort, strict_coercion, debug_trail):
         },
     )
 
-    if not strict_coercion:
-        # lax coercion loads "1" as 1
-        assert retort.load({"field1": 1, "field2": "1"}, ExampleInt) == ExampleInt(field1=1, field2=1)
-    else:
+    if strict_coercion:
         if debug_trail == DebugTrail.ALL:
             assert_load_error(
                 retort=retort,
@@ -107,6 +104,8 @@ def test_int(base_retort, strict_coercion, debug_trail):
                 with_trail(TypeLoadError(int, "1"), ["field2"]),
                 lambda: retort.load({"field1": 1, "field2": "1"}, ExampleInt),
             )
+    else:
+        assert retort.load({"field1": 1, "field2": "1"}, ExampleInt) == ExampleInt(field1=1, field2=1)
 
 
 def test_int_child(base_retort):
