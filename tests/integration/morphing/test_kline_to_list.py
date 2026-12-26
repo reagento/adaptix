@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
-from adaptix import Retort, name_mapping
+from adaptix import name_mapping
 
 
 @dataclass
@@ -20,8 +20,8 @@ class Kline:
     ignore: str
 
 
-def test_kline():
-    retort = Retort(
+def test_kline(base_retort):
+    retort = base_retort.extend(
         recipe=[
             name_mapping(
                 Kline,

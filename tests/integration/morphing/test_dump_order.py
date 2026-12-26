@@ -1,22 +1,22 @@
 from dataclasses import dataclass
 
-from adaptix import Retort, name_mapping
+from adaptix import name_mapping
 
 
-def test_simple(accum):
+def test_simple(base_retort):
     @dataclass
     class Example:
         c: int
         a: int
         b: int
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     dumper = retort.get_dumper(Example)
     assert list(dumper(Example(c=1, a=2, b=3)).items()) == [("c", 1), ("a", 2), ("b", 3)]
 
 
-def test_name_flattening(accum):
+def test_name_flattening(base_retort):
     @dataclass
     class Example:
         c: int
@@ -24,9 +24,8 @@ def test_name_flattening(accum):
         e: int
         b: int
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[
-            accum,
             name_mapping(Example, map={"e": ("q", "e")}),
         ],
     )

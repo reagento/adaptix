@@ -19,7 +19,7 @@ from typing import (
 import pytest
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import DebugTrail, Retort, dumper, loader
+from adaptix import DebugTrail, dumper, loader
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix._internal.morphing.load_error import AggregateLoadError
 from adaptix.load_error import ExcludedTypeLoadError, TypeLoadError
@@ -32,8 +32,8 @@ def string_dumper(data):
 
 
 @pytest.fixture
-def retort():
-    return Retort(
+def retort(base_retort):
+    return base_retort.extend(
         recipe=[
             dumper(str, string_dumper),
         ],
@@ -41,10 +41,7 @@ def retort():
 
 
 def test_loading(retort, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).get_loader(List[str])
+    loader_ = retort.get_loader(List[str])
 
     assert loader_(["a", "b", "c"]) == ["a", "b", "c"]
     assert loader_(("a", "b", "c")) == ["a", "b", "c"]
@@ -120,10 +117,7 @@ def bad_string_loader(data):
 
 
 def test_loading_unexpected_error(retort, strict_coercion, debug_trail):
-    loader_ = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    ).extend(
+    loader_ = retort.extend(
         recipe=[
             loader(str, bad_string_loader),
         ],
@@ -183,11 +177,6 @@ def test_specific_type_dumping(retort, tp, factory, as_tuple):
 
 
 def test_abc_impl(retort, strict_coercion, debug_trail):
-    retort = retort.replace(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
-
     for tp in [Iterable, Reversible, Collection, Sequence]:
         loader_ = retort.get_loader(tp[str])
         assert loader_(["a", "b", "c"]) == ("a", "b", "c")
@@ -207,9 +196,6 @@ def test_abc_impl(retort, strict_coercion, debug_trail):
 
 
 def test_dumping(retort, debug_trail):
-    retort = retort.replace(
-        debug_trail=debug_trail,
-    )
     list_dumper = retort.get_dumper(List[str])
     assert list_dumper(["a", "b"]) == ["a", "b"]
     assert list_dumper({"a": 1, "b": 2}) == ["a", "b"]

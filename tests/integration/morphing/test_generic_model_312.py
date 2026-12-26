@@ -4,8 +4,6 @@ from typing import Optional
 
 from tests_helpers.morphing import JSONSchemaOptItem, assert_morphing
 
-from adaptix import Retort
-
 
 @dataclass
 class MinMax[NumberT]:
@@ -13,8 +11,8 @@ class MinMax[NumberT]:
     max_value: Optional[NumberT]
 
 
-def test_generic_model_312():
-    retort = Retort()
+def test_generic_model_312(base_retort):
+    retort = base_retort
 
     assert_morphing(
         retort=retort,

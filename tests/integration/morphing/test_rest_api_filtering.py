@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Any, Dict, Generic, List, Optional, TypedDict, TypeVar, Union
 from uuid import UUID
 
-from adaptix import Chain, NameStyle, P, Retort, loader, name_mapping
+from adaptix import Chain, NameStyle, P, loader, name_mapping
 
 # HTTP
 
@@ -170,14 +170,12 @@ def fix_empty_query(data):
     return data or {}
 
 
-retort = Retort(
-    recipe=[
-        name_mapping(HttpRequest, name_style=NameStyle.CAMEL),
-        name_mapping(HttpRequestContext, name_style=NameStyle.CAMEL),
-        loader(P[HttpRequest].body, process_json_body, Chain.FIRST),
-        loader(P[HttpRequest].query_string_parameters, fix_empty_query, Chain.FIRST),
-    ],
-)
+RECIPE = [
+    name_mapping(HttpRequest, name_style=NameStyle.CAMEL),
+    name_mapping(HttpRequestContext, name_style=NameStyle.CAMEL),
+    loader(P[HttpRequest].body, process_json_body, Chain.FIRST),
+    loader(P[HttpRequest].query_string_parameters, fix_empty_query, Chain.FIRST),
+]
 
 INPUT_DATA = {
     "body": '{"sort": {"sortBy": "id"}, "filters": {"samples": {"concentration": {"min_value": 1.2},'
@@ -253,8 +251,8 @@ INPUT_DATA = {
 }
 
 
-def test_phage_hits_filter_request():
-    result = retort.load(
+def test_phage_hits_filter_request(base_retort):
+    result = base_retort.extend(recipe=RECIPE).load(
         INPUT_DATA,
         HttpRequest[PhageHitsFilterRequest, Any, Any],
     )

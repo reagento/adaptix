@@ -5,9 +5,9 @@ from typing import Any, Callable, Dict, Optional, Type
 from unittest.mock import ANY
 
 import pytest
-from tests_helpers import DebugCtx, full_match, parametrize_bool, raises_exc, with_trail
+from tests_helpers import full_match, parametrize_bool, raises_exc, with_trail
 
-from adaptix import DebugTrail, Dumper, Retort, bound
+from adaptix import Dumper, Retort, bound
 from adaptix._internal.common import Catchable
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix._internal.model_tools.definitions import (
@@ -88,22 +88,18 @@ def dummy_items(**kwargs: Any):
 def make_dumper_getter(
     shape: OutputShape,
     name_layout: OutputNameLayout,
-    debug_trail: DebugTrail,
-    debug_ctx: DebugCtx,
+    base_retort: Retort,
 ) -> Callable[[], Dumper]:
     def getter():
-        retort = Retort(
+        retort = base_retort.extend(
             recipe=[
                 ValueProvider(OutputShapeRequest, shape),
                 ValueProvider(OutputNameLayoutRequest, name_layout),
                 bound(int, ValueProvider(DumperRequest, int_dumper)),
                 ModelDumperProvider(),
-                debug_ctx.accum,
             ],
         )
-        return retort.replace(
-            debug_trail=debug_trail,
-        ).get_dumper(
+        return retort.get_dumper(
             Dummy,
         )
 
@@ -206,7 +202,7 @@ def acc_schema(request):
 
 
 @parametrize_bool("is_required_a", "is_required_b")
-def test_flat(debug_ctx, debug_trail, trail_select, is_required_a, is_required_b, acc_schema):
+def test_flat(base_retort, debug_trail, trail_select, is_required_a, is_required_b, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required_a)),
@@ -224,8 +220,7 @@ def test_flat(debug_ctx, debug_trail, trail_select, is_required_a, is_required_b
             ),
             extra_move=None,
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
 
     dumper = dumper_getter()
@@ -383,7 +378,7 @@ def test_flat(debug_ctx, debug_trail, trail_select, is_required_a, is_required_b
     )
 
 
-def test_wild_extra_targets(debug_ctx, debug_trail, acc_schema):
+def test_wild_extra_targets(base_retort, debug_trail, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required=True)),
@@ -397,8 +392,7 @@ def test_wild_extra_targets(debug_ctx, debug_trail, acc_schema):
             ),
             extra_move=ExtraTargets(("b",)),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
 
     pytest.raises(ValueError, dumper_getter).match(
@@ -407,7 +401,7 @@ def test_wild_extra_targets(debug_ctx, debug_trail, acc_schema):
 
 
 @parametrize_bool("is_required_a", "is_required_b")
-def test_one_extra_target(debug_ctx, debug_trail, trail_select, is_required_a, is_required_b, acc_schema):
+def test_one_extra_target(base_retort, debug_trail, trail_select, is_required_a, is_required_b, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required=is_required_a)),
@@ -422,8 +416,7 @@ def test_one_extra_target(debug_ctx, debug_trail, trail_select, is_required_a, i
             ),
             extra_move=ExtraTargets(("b",)),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     dumper = dumper_getter()
 
@@ -573,7 +566,7 @@ def test_one_extra_target(debug_ctx, debug_trail, trail_select, is_required_a, i
 
 @parametrize_bool("is_required_a", "is_required_b", "is_required_c", "is_required_d")
 def test_several_extra_target(
-    debug_ctx, debug_trail, trail_select, is_required_a, is_required_b, is_required_c, is_required_d, acc_schema,
+    base_retort, debug_trail, trail_select, is_required_a, is_required_b, is_required_c, is_required_d, acc_schema,
 ):
     dumper_getter = make_dumper_getter(
         shape=shape(
@@ -591,8 +584,7 @@ def test_several_extra_target(
             ),
             extra_move=ExtraTargets(("b", "c", "d")),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     dumper = dumper_getter()
 
@@ -709,7 +701,7 @@ def my_extractor(obj):
 
 
 @parametrize_bool("is_required_a")
-def test_extra_extract(debug_ctx, debug_trail, trail_select, is_required_a, acc_schema):
+def test_extra_extract(base_retort, debug_trail, trail_select, is_required_a, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required=is_required_a)),
@@ -724,8 +716,7 @@ def test_extra_extract(debug_ctx, debug_trail, trail_select, is_required_a, acc_
             ),
             extra_move=ExtraExtract(my_extractor),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     dumper = dumper_getter()
 
@@ -812,7 +803,7 @@ def test_extra_extract(debug_ctx, debug_trail, trail_select, is_required_a, acc_
     )
 
 
-def test_optional_fields_at_list(debug_ctx, debug_trail, acc_schema):
+def test_optional_fields_at_list(base_retort, debug_trail, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required=True)),
@@ -827,8 +818,7 @@ def test_optional_fields_at_list(debug_ctx, debug_trail, acc_schema):
             ),
             extra_move=None,
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
 
     pytest.raises(ValueError, dumper_getter).match(
@@ -850,7 +840,7 @@ class FlatMap:
     ],
     ids=["as_is", "diff"],
 )
-def test_flat_mapping(debug_ctx, debug_trail, trail_select, is_required_a, is_required_b, acc_schema, mp):
+def test_flat_mapping(base_retort, debug_trail, trail_select, is_required_a, is_required_b, acc_schema, mp):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField(mp.a.field, acc_schema.accessor_maker("a", is_required_a)),
@@ -868,8 +858,7 @@ def test_flat_mapping(debug_ctx, debug_trail, trail_select, is_required_a, is_re
             ),
             extra_move=None,
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
 
     dumper = dumper_getter()
@@ -985,7 +974,7 @@ def test_flat_mapping(debug_ctx, debug_trail, trail_select, is_required_a, is_re
     )
 
 
-def test_direct_list(debug_ctx, debug_trail, trail_select, acc_schema):
+def test_direct_list(base_retort, debug_trail, trail_select, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", True)),
@@ -1000,8 +989,7 @@ def test_direct_list(debug_ctx, debug_trail, trail_select, acc_schema):
             ),
             extra_move=None,
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
 
     dumper = dumper_getter()
@@ -1059,7 +1047,7 @@ def list_skipper(data):
     return Skip() not in data
 
 
-def test_structure_flattening(debug_ctx, debug_trail, trail_select, acc_schema):
+def test_structure_flattening(base_retort, debug_trail, trail_select, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", True)),
@@ -1118,8 +1106,7 @@ def test_structure_flattening(debug_ctx, debug_trail, trail_select, acc_schema):
             ),
             extra_move=ExtraTargets(("extra",)),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     dumper = dumper_getter()
 
@@ -1278,7 +1265,7 @@ def test_structure_flattening(debug_ctx, debug_trail, trail_select, acc_schema):
 
 
 @parametrize_bool("is_required_a", "is_required_b")
-def test_extra_target_at_crown(debug_ctx, debug_trail, acc_schema, is_required_a, is_required_b):
+def test_extra_target_at_crown(base_retort, debug_trail, acc_schema, is_required_a, is_required_b):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required_a)),
@@ -1294,8 +1281,7 @@ def test_extra_target_at_crown(debug_ctx, debug_trail, acc_schema, is_required_a
             ),
             extra_move=ExtraTargets(("b",)),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     pytest.raises(ValueError, dumper_getter).match(
         full_match("Extra targets ['b'] are found at crown"),
@@ -1316,8 +1302,7 @@ def test_extra_target_at_crown(debug_ctx, debug_trail, acc_schema, is_required_a
             ),
             extra_move=ExtraTargets(("b",)),
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     pytest.raises(ValueError, dumper_getter).match(
         full_match("Extra targets ['b'] are found at crown"),
@@ -1330,7 +1315,7 @@ class SomeClass:
 
 
 @parametrize_bool("is_required_a")
-def test_none_crown_at_dict_crown(debug_ctx, debug_trail, acc_schema, is_required_a):
+def test_none_crown_at_dict_crown(base_retort, debug_trail, acc_schema, is_required_a):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", is_required_a)),
@@ -1347,15 +1332,14 @@ def test_none_crown_at_dict_crown(debug_ctx, debug_trail, acc_schema, is_require
             ),
             extra_move=None,
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     dumper = dumper_getter()
 
     assert dumper(acc_schema.dummy(a=1)) == {"w": None, "x": SomeClass(2), "y": 1, "z": []}
 
 
-def test_none_crown_at_list_crown(debug_ctx, debug_trail, acc_schema):
+def test_none_crown_at_list_crown(base_retort, debug_trail, acc_schema):
     dumper_getter = make_dumper_getter(
         shape=shape(
             TestField("a", acc_schema.accessor_maker("a", True)),
@@ -1372,8 +1356,7 @@ def test_none_crown_at_list_crown(debug_ctx, debug_trail, acc_schema):
             ),
             extra_move=None,
         ),
-        debug_trail=debug_trail,
-        debug_ctx=debug_ctx,
+        base_retort=base_retort,
     )
     dumper = dumper_getter()
 

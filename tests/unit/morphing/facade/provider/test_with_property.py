@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from adaptix import Retort, name_mapping, with_property
+from adaptix import name_mapping, with_property
 from adaptix._internal.model_tools.definitions import DefaultFactory, DefaultFactoryWithSelf, DefaultValue
 
 
@@ -24,8 +24,8 @@ class SimpleProperty:
         pytest.param(SimpleProperty.discounted_price, id="property_object"),
     ],
 )
-def test_simple_property(prop):
-    retort = Retort(
+def test_simple_property(prop, base_retort):
+    retort = base_retort.extend(
         recipe=[
             with_property(SimpleProperty, prop),
         ],
@@ -67,8 +67,8 @@ class DefinePropType:
         pytest.param(DefinePropType.some_path, id="property_object"),
     ],
 )
-def test_define_type_property(prop):
-    retort = Retort(
+def test_define_type_property(prop, base_retort):
+    retort = base_retort.extend(
         recipe=[
             with_property(DefinePropType, prop, Path),
         ],
@@ -102,8 +102,8 @@ class OverridePropType:
         pytest.param(OverridePropType.some_path, id="property_object"),
     ],
 )
-def test_override_type_property(prop):
-    retort = Retort(
+def test_override_type_property(prop, base_retort):
+    retort = base_retort.extend(
         recipe=[
             with_property(OverridePropType, prop, Path),
         ],
@@ -145,8 +145,8 @@ class PropWithDefault:
         pytest.param(DefaultFactoryWithSelf(lambda self: 0), id="default_factory_with_self"),
     ],
 )
-def test_default(prop, default):
-    retort = Retort(
+def test_default(prop, default, base_retort):
+    retort = base_retort.extend(
         recipe=[
             with_property(PropWithDefault, prop, default=default),
             name_mapping(omit_default=True),
@@ -190,8 +190,8 @@ class PropWithAccessError:
         pytest.param(PropWithAccessError.discounted_price, id="property_object"),
     ],
 )
-def test_access_error(prop):
-    retort = Retort(
+def test_access_error(prop, base_retort):
+    retort = base_retort.extend(
         recipe=[
             with_property(PropWithAccessError, prop, access_error=ValueError),
             name_mapping(omit_default=True),

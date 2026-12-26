@@ -56,31 +56,38 @@ class ConstantLengthTupleProvider(LoaderProvider, DumperProvider):
         )
 
     def _make_loader(self, loaders: Collection[Loader], *, strict_coercion: bool, debug_trail: DebugTrail):
+        loaders_len = len(loaders)
         if debug_trail == DebugTrail.DISABLE:
             if strict_coercion:
                 return self._get_dt_disable_sc_loader(loaders)
             return self._get_dt_disable_non_sc_loader(loaders)
         if debug_trail == DebugTrail.FIRST:
-            tuple_mapper = self._create_dt_first_loader(loaders)
+            mapper = self._create_dt_first_mapper(loaders)
         elif debug_trail == DebugTrail.ALL:
-            tuple_mapper = self._create_dt_all_loader(loaders)
+            mapper = self._create_dt_all_mapper(loaders)
         else:
             raise ValueError
         if strict_coercion:
-            return self._get_dt_sc_loader(tuple_mapper)
-        return self._get_dt_non_sc_loader(tuple_mapper)
+            return self._get_dt_sc_loader(mapper, loaders_len)
+        return self._get_dt_non_sc_loader(mapper, loaders_len)
 
-    def _get_dt_non_sc_loader(self, tuple_mapper):
+    def _get_dt_non_sc_loader(self, mapper, loaders_len: int):
         def dt_non_sc_loader(data):
             try:
-                value_tuple = tuple(data)
+                data_len = len(data)
             except TypeError:
                 raise TypeLoadError(tuple, data)
-            return tuple(tuple_mapper(value_tuple))
+            # The length is checked on the original input value,
+            # so errors report exactly what was passed to the loader
+            if data_len > loaders_len:
+                raise ExtraItemsLoadError(loaders_len, data)
+            if loaders_len > data_len:
+                raise NoRequiredItemsLoadError(loaders_len, data)
+            return tuple(mapper(data))
 
         return dt_non_sc_loader
 
-    def _get_dt_sc_loader(self, tuple_mapper):
+    def _get_dt_sc_loader(self, mapper, loaders_len: int):
         def dt_sc_loader(data):
             if isinstance(data, CollectionsMapping):
                 raise ExcludedTypeLoadError(tuple, Mapping, data)
@@ -88,28 +95,21 @@ class ConstantLengthTupleProvider(LoaderProvider, DumperProvider):
                 raise ExcludedTypeLoadError(tuple, str, data)
 
             try:
-                value_tuple = tuple(data)
-            except TypeError:
-                raise TypeLoadError(tuple, data)
-            return tuple(tuple_mapper(value_tuple))
-
-        return dt_sc_loader
-
-    def _create_dt_all_loader(self, loaders: Collection[Loader]):  # noqa: C901
-        loaders_len = len(loaders)
-
-        def dt_all_loader(data):
-            try:
                 data_len = len(data)
             except TypeError:
                 raise TypeLoadError(tuple, data)
+            # The length is checked on the original input value,
+            # so errors report exactly what was passed to the loader
+            if data_len > loaders_len:
+                raise ExtraItemsLoadError(loaders_len, data)
+            if loaders_len > data_len:
+                raise NoRequiredItemsLoadError(loaders_len, data)
+            return tuple(mapper(data))
 
-            if data_len != loaders_len:
-                if data_len > loaders_len:
-                    raise ExtraItemsLoadError(loaders_len, data)
-                if loaders_len > data_len:
-                    raise NoRequiredItemsLoadError(loaders_len, data)
+        return dt_sc_loader
 
+    def _create_dt_all_mapper(self, loaders: Collection[Loader]):
+        def dt_all_loader(data):
             idx = 0
             errors = []
             has_unexpected_error = False
@@ -137,21 +137,8 @@ class ConstantLengthTupleProvider(LoaderProvider, DumperProvider):
 
         return dt_all_loader
 
-    def _create_dt_first_loader(self, loaders: Collection[Loader]):
-        loaders_len = len(loaders)
-
+    def _create_dt_first_mapper(self, loaders: Collection[Loader]):
         def dt_first_loader(data):
-            try:
-                data_len = len(data)
-            except TypeError:
-                raise TypeLoadError(tuple, data)
-
-            if data_len != loaders_len:
-                if data_len > loaders_len:
-                    raise ExtraItemsLoadError(loaders_len, data)
-                if loaders_len > data_len:
-                    raise NoRequiredItemsLoadError(loaders_len, data)
-
             idx = 0
             for loader, field in zip(loaders, data, strict=True):
                 try:
