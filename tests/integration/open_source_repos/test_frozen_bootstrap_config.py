@@ -14,7 +14,7 @@ import pytest
 from tests_helpers import raises_exc
 from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import ExtraSkip, P, Retort, loader, name_mapping
+from adaptix import ExtraSkip, P, loader, name_mapping
 from adaptix.conversion import coercer, get_converter, impl_converter
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
@@ -78,8 +78,8 @@ TOML_LIKE: Dict = {
 }
 
 
-def test_full_config_is_loaded():
-    assert Retort().load(TOML_LIKE, Config) == Config(
+def test_full_config_is_loaded(base_retort):
+    assert base_retort.load(TOML_LIKE, Config) == Config(
         db=DbConfig(
             user="dreamteams",
             password="dream-pass",  # noqa: S106 - test fixture
@@ -99,32 +99,32 @@ def test_full_config_is_loaded():
     )
 
 
-def test_frozen_models_stay_frozen_after_load():
-    config = Retort().load(TOML_LIKE, Config)
+def test_frozen_models_stay_frozen_after_load(base_retort):
+    config = base_retort.load(TOML_LIKE, Config)
     with pytest.raises(AttributeError):
         config.db.port = 1234  # type: ignore[misc]
 
 
-def test_pool_cap_helper_divides_across_workers():
-    config = Retort().load(TOML_LIKE, Config)
+def test_pool_cap_helper_divides_across_workers(base_retort):
+    config = base_retort.load(TOML_LIKE, Config)
     assert config.db.per_worker_pool_size(4) == 10
 
 
-def test_missing_section_raises():
+def test_missing_section_raises(base_retort):
     broken = {k: v for k, v in TOML_LIKE.items() if k != "superuser"}
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{Config.__module__}.Config'>",
             [NoRequiredFieldsLoadError({"superuser"}, broken)],
         ),
-        lambda: Retort().load(broken, Config),
+        lambda: base_retort.load(broken, Config),
     )
 
 
-def test_dump_reconstructs_identical_payload():
-    config = Retort().load(TOML_LIKE, Config)
+def test_dump_reconstructs_identical_payload(base_retort):
+    config = base_retort.load(TOML_LIKE, Config)
     expected = {**TOML_LIKE, "server": {**TOML_LIKE["server"], "root_path": ""}}
-    assert Retort().dump(config, Config) == expected
+    assert base_retort.dump(config, Config) == expected
 
 
 # The exporter half of the project (`dreamteams_exporter/adapters/http/client.py`)
@@ -148,24 +148,26 @@ def _extract_id(payload: Optional[Dict[str, Any]]) -> Optional[str]:
     return str(payload["id"])
 
 
-exporter_retort = Retort(
-    recipe=[
-        name_mapping(
-            User,
-            map={
-                "organizer_id": "organizer",
-                "participant_id": "participant",
-            },
-            extra_in=ExtraSkip(),
-        ),
-        loader(P[User].organizer_id, _extract_id),
-        loader(P[User].participant_id, _extract_id),
-        name_mapping(User, extra_in=ExtraSkip()),
-    ],
-)
+@pytest.fixture
+def exporter_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            name_mapping(
+                User,
+                map={
+                    "organizer_id": "organizer",
+                    "participant_id": "participant",
+                },
+                extra_in=ExtraSkip(),
+            ),
+            loader(P[User].organizer_id, _extract_id),
+            loader(P[User].participant_id, _extract_id),
+            name_mapping(User, extra_in=ExtraSkip()),
+        ],
+    )
 
 
-def test_nested_sub_object_is_flattened_into_id():
+def test_nested_sub_object_is_flattened_into_id(exporter_retort):
     # the wire nests the user, the retort pulls `id` out of the sub-object
     assert exporter_retort.load(
         {"organizer": {"id": "org-1", "name": "Org"}, "participant": None, "name": "Ivan"},
@@ -173,7 +175,7 @@ def test_nested_sub_object_is_flattened_into_id():
     ) == User(organizer_id="org-1", participant_id=None, name="Ivan")
 
 
-def test_extra_api_fields_are_skipped():
+def test_extra_api_fields_are_skipped(exporter_retort):
     # `extra_in=ExtraSkip()` drops every key that is not mapped to a field
     assert exporter_retort.load({"organizer": None, "name": "Ivan", "unknown": 1}, User) == User(
         name="Ivan",

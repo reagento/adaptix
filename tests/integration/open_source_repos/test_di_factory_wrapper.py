@@ -17,7 +17,7 @@ from typing import Annotated, Any, ClassVar, Generic, List, Optional, TypeAlias,
 
 import pytest
 
-from adaptix import Chain, Mediator, Omitted, P, Provider, Retort, as_sentinel, bound, dumper, name_mapping
+from adaptix import Chain, Mediator, Omitted, P, Provider, as_sentinel, bound, dumper, name_mapping
 from adaptix._internal.model_tools.definitions import NoDefault
 from adaptix._internal.morphing.model.crown_definitions import OutFieldCrown, Sieve
 from adaptix._internal.morphing.name_layout.base import KeyPath, PathsTo
@@ -234,10 +234,12 @@ class SendMessage(HttpMethod):
     idempotency_key: Header[Omittable[str]] = Omitted()
 
 
-retort = Retort(recipe=[method_provider()])
+@pytest.fixture
+def retort(base_retort):
+    return base_retort.extend(recipe=[method_provider()])
 
 
-def test_method_fields_are_split_by_markers():
+def test_method_fields_are_split_by_markers(retort):
     dumped = retort.dump(
         SendMessage(chat_id=42, text="hello"),
         SendMessage,
@@ -252,7 +254,7 @@ def test_method_fields_are_split_by_markers():
     }
 
 
-def test_omitted_field_is_not_dumped():
+def test_omitted_field_is_not_dumped(retort):
     # `Omitted` values of `Omittable` fields do not reach the request at all,
     # unlike regular `None` values of other fields
     dumped = retort.dump(
@@ -275,7 +277,7 @@ def test_omitted_field_is_not_dumped():
     }
 
 
-def test_sentinel_roundtrip():
+def test_sentinel_roundtrip(retort):
     # `as_sentinel(Omitted)` has no dumper of its own: the dumping side is
     # fully handled by the omitted sieves above, so a dumped payload can be
     # loaded back with the same values (the omitted key falls back to the
@@ -292,7 +294,7 @@ def test_sentinel_roundtrip():
     )
 
 
-def test_marker_bound_dumper_fires_on_every_marked_field():
+def test_marker_bound_dumper_fires_on_every_marked_field(retort):
     # `for_marker`-bound recipes apply to all fields of the marker at once.
     # The default `Chain.FIRST` is required: with `Chain.LAST` the dumper
     # would fire at every matching location of the loc stack (model, field,
@@ -316,7 +318,7 @@ def test_marker_bound_dumper_fires_on_every_marked_field():
     }
 
 
-def test_unmarked_field_breaks_method_dump():
+def test_unmarked_field_breaks_method_dump(base_retort):
     @dataclass(frozen=True)
     class BrokenMethod(HttpMethod):
         chat_id: int  # no marker
@@ -324,7 +326,7 @@ def test_unmarked_field_breaks_method_dump():
     # The structure maker refuses to lay out fields without markers:
     # a silent fallback would send malformed requests
     with pytest.raises(ValueError, match="must be marked"):
-        Retort(recipe=[method_provider()]).dump(BrokenMethod(chat_id=1), BrokenMethod)
+        base_retort.extend(recipe=[method_provider()]).dump(BrokenMethod(chat_id=1), BrokenMethod)
 
 
 # 4. The response side (as `retejo.http.mapping_utils`): the HTTP client wraps
@@ -364,7 +366,9 @@ def mapping_response_data() -> Provider:
     )
 
 
-response_retort = Retort(recipe=[mapping_response_data()])
+@pytest.fixture
+def response_retort(base_retort):
+    return base_retort.extend(recipe=[mapping_response_data()])
 
 
 @dataclass(frozen=True)
@@ -378,7 +382,7 @@ class PostList(SequenceResult[Post]):
     pass
 
 
-def test_sequence_result_unwraps_the_data_section():
+def test_sequence_result_unwraps_the_data_section(response_retort):
     # the client loads the response into the envelope and the mapping pulls
     # the `result` field out of `data`
     assert response_retort.load(
@@ -387,7 +391,7 @@ def test_sequence_result_unwraps_the_data_section():
     ) == PostList(result=[Post(id=1, title="t")])
 
 
-def test_plain_model_fields_come_from_the_data_section():
+def test_plain_model_fields_come_from_the_data_section(response_retort):
     # a plain model has no `data`-mapped field of its own, so each of its
     # fields is taken from `data/<field name>` (the negated first-element
     # checker matched, the generated key is the field name)

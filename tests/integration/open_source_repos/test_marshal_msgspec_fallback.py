@@ -14,7 +14,7 @@ from typing import Any
 import msgspec
 import pytest
 
-from adaptix import Retort, loader
+from adaptix import loader
 
 
 class Priority(Enum):
@@ -36,31 +36,24 @@ class Point:
     y: float
 
 
-def encoder_hook(obj: Any) -> Any:
-    if isinstance(obj, Priority):
-        return obj.value
-    retort = Retort(recipe=[loader(datetime, lambda value: datetime.fromisoformat(value))])
-    return retort.dump(obj, Task)
-
-
-def test_adaptix_fallback_dumps_dataclass_into_msgspec():
+def test_adaptix_fallback_dumps_dataclass_into_msgspec(base_retort):
     def enc_hook(obj: Any) -> Any:
         # adaptix dumps arbitrary dataclass instances without an explicit type
-        return Retort().dump(obj)
+        return base_retort.dump(obj)
 
     encoder = msgspec.json.Encoder(enc_hook=enc_hook)
     payload = {"point": Point(1.5, -2.5)}
     assert msgspec.json.decode(encoder.encode(payload)) == {"point": {"x": 1.5, "y": -2.5}}
 
 
-def test_enum_hook_takes_priority_over_adaptix():
+def test_enum_hook_takes_priority_over_adaptix(base_retort):
     enc_table = [(Priority, lambda p: p.value)]
 
     def enc_hook(obj: Any) -> Any:
         for typ, fn in enc_table:
             if isinstance(obj, typ):
                 return fn(obj)
-        return Retort().dump(obj)
+        return base_retort.dump(obj)
 
     encoder = msgspec.json.Encoder(enc_hook=enc_hook)
     assert msgspec.json.decode(encoder.encode(Priority.HIGH)) == "high"
@@ -77,8 +70,16 @@ def test_unregister_removes_custom_hook():
     assert enc_table == []
 
 
-def test_msgpack_encoding_roundtrip():
-    encoder = msgspec.msgpack.Encoder(enc_hook=encoder_hook)
+def test_msgpack_encoding_roundtrip(base_retort):
+    # `kuu.marshal` routes unknown objects to `Retort.dump` inside msgspec's
+    # `enc_hook`, with a datetime loader added to the recipe
+    def enc_hook(obj: Any) -> Any:
+        if isinstance(obj, Priority):
+            return obj.value
+        retort = base_retort.extend(recipe=[loader(datetime, lambda value: datetime.fromisoformat(value))])
+        return retort.dump(obj, Task)
+
+    encoder = msgspec.msgpack.Encoder(enc_hook=enc_hook)
     decoder = msgspec.msgpack.Decoder()
     payload = {
         "task": Task(
@@ -94,10 +95,10 @@ def test_msgpack_encoding_roundtrip():
     assert decoded["task"]["priority"] == "high"
 
 
-def test_adaptix_dump_of_unregistered_type_raises_type_error():
+def test_adaptix_dump_of_unregistered_type_raises_type_error(base_retort):
     def enc_hook(obj: Any) -> Any:
         try:
-            return Retort().dump(obj)
+            return base_retort.dump(obj)
         except Exception as exc:
             raise TypeError(f"no encoder registered for {type(obj).__name__}") from exc
 

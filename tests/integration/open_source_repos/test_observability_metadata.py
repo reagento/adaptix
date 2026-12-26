@@ -10,17 +10,16 @@ import pytest
 from sqlalchemy import JSON, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from adaptix import Retort, name_mapping
+from adaptix import name_mapping
 from adaptix.integrations.sqlalchemy import AdaptixJSON
 
 # Union discrimination: `TelInterfaceMeta` has an explicit Literal discriminator
-_retort = Retort()
 # DuckDB only supports JSON (not JSONB), so the shared impl must be passed explicitly
 _json_type = JSON()
 
 
-def adaptix_json_type(metadata_type):
-    return AdaptixJSON(_retort, metadata_type, impl=_json_type)
+def adaptix_json_type(retort, metadata_type):
+    return AdaptixJSON(retort, metadata_type, impl=_json_type)
 
 
 @dataclass
@@ -49,32 +48,40 @@ class ProcessContext:
     steps: List[str] = field(default_factory=list)
 
 
-class Base(DeclarativeBase):
-    pass
+@pytest.fixture
+def record_cls(base_retort):
+    # The model is declared inside a fixture, because its JSON column type
+    # must be bound to the `base_retort` retort, which is only available there.
+    class Base(DeclarativeBase):
+        pass
 
+    class DataProdRecord(Base):
+        __tablename__ = "data_prod"
 
-class DataProdRecord(Base):
-    __tablename__ = "data_prod"
+        id: Mapped[int] = mapped_column(primary_key=True)
+        meta: Mapped[AnyDataProdMeta] = mapped_column(adaptix_json_type(base_retort, AnyDataProdMeta))
+        process: Mapped[Optional[ProcessContext]] = mapped_column(
+            adaptix_json_type(base_retort, ProcessContext),
+            nullable=True,
+        )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    meta: Mapped[AnyDataProdMeta] = mapped_column(adaptix_json_type(AnyDataProdMeta))
-    process: Mapped[Optional[ProcessContext]] = mapped_column(adaptix_json_type(ProcessContext), nullable=True)
+    return DataProdRecord
 
 
 @pytest.fixture
-def engine():
+def engine(record_cls):
     engine = create_engine("sqlite://")
     try:
-        Base.metadata.create_all(engine)
+        record_cls.metadata.create_all(engine)
         yield engine
     finally:
         engine.dispose()
 
 
-def test_store_and_load_typed_metadata(engine):
+def test_store_and_load_typed_metadata(engine, record_cls):
     with sessionmaker(engine)() as session:
         session.add(
-            DataProdRecord(
+            record_cls(
                 meta=RawObsMeta(
                     obs_datetime=datetime(2024, 6, 1, 3, 0, 0, tzinfo=timezone.utc),
                     project="TOLTEC-2024",
@@ -90,7 +97,7 @@ def test_store_and_load_typed_metadata(engine):
         session.commit()
 
     with sessionmaker(engine)() as session:
-        record = session.scalars(select(DataProdRecord)).one()
+        record = session.scalars(select(record_cls)).one()
         # The JSON column is loaded back into the exact dataclass of the union
         assert isinstance(record.meta, RawObsMeta)
         assert record.meta.project == "TOLTEC-2024"
@@ -99,10 +106,10 @@ def test_store_and_load_typed_metadata(engine):
         assert record.process.pipeline == "reduce"
 
 
-def test_union_discrimination_by_literal(engine):
+def test_union_discrimination_by_literal(engine, record_cls):
     with sessionmaker(engine)() as session:
         session.add(
-            DataProdRecord(
+            record_cls(
                 meta=ReducedObsMeta(
                     obs_datetime=datetime(2024, 6, 1, 3, 0, 0, tzinfo=timezone.utc),
                     project="TOLTEC-2024",
@@ -114,14 +121,14 @@ def test_union_discrimination_by_literal(engine):
         session.commit()
 
     with sessionmaker(engine)() as session:
-        record = session.scalars(select(DataProdRecord)).one()
+        record = session.scalars(select(record_cls)).one()
         assert isinstance(record.meta, ReducedObsMeta)
         assert record.meta.rms_sigma == 0.012
         assert record.process is None
 
 
-def test_metadata_roundtrip_through_json_type():
-    json_type = adaptix_json_type(AnyDataProdMeta)
+def test_metadata_roundtrip_through_json_type(base_retort):
+    json_type = adaptix_json_type(base_retort, AnyDataProdMeta)
     meta = RawObsMeta(
         obs_datetime=datetime(2024, 6, 1, 3, 0, 0, tzinfo=timezone.utc),
         project="TOLTEC-2024",
@@ -138,8 +145,8 @@ def test_metadata_roundtrip_through_json_type():
     assert loaded == meta
 
 
-def test_null_values_pass_through():
-    json_type = adaptix_json_type(ProcessContext)
+def test_null_values_pass_through(base_retort):
+    json_type = adaptix_json_type(base_retort, ProcessContext)
     assert json_type.process_bind_param(None, None) is None
     assert json_type.process_result_value(None, None) is None
 
@@ -154,19 +161,21 @@ class SourceInfoModel:
     master: Optional[str] = None  # Master type - optional for tolteca_v2 compatibility
 
 
-api_retort = Retort(
-    recipe=[
-        name_mapping(
-            SourceInfoModel,  # Apply mapping only to SourceInfoModel
-            map={
-                "source_uri": "source",  # Map internal name to API name
-            },
-        ),
-    ],
-)
+@pytest.fixture
+def api_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            name_mapping(
+                SourceInfoModel,  # Apply mapping only to SourceInfoModel
+                map={
+                    "source_uri": "source",  # Map internal name to API name
+                },
+            ),
+        ],
+    )
 
 
-def test_internal_field_is_loaded_from_api_name():
+def test_internal_field_is_loaded_from_api_name(api_retort):
     info = api_retort.load(
         {"source": "file://tcs-123456-0-0", "interface": "toltec0", "roach": 3, "master": "tcs"},
         SourceInfoModel,
@@ -174,7 +183,7 @@ def test_internal_field_is_loaded_from_api_name():
     assert info == SourceInfoModel(source_uri="file://tcs-123456-0-0", interface="toltec0", roach=3, master="tcs")
 
 
-def test_dump_uses_api_name():
+def test_dump_uses_api_name(api_retort):
     dumped = api_retort.dump(
         SourceInfoModel(source_uri="file://ics-654321-0-0", interface="toltec1", roach=None, master=None),
         SourceInfoModel,

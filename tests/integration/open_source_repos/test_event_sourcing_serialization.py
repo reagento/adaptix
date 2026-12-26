@@ -10,6 +10,8 @@ from enum import Enum
 from typing import Any, Dict
 from uuid import UUID
 
+import pytest
+
 from adaptix import Retort, dumper, loader
 
 
@@ -43,16 +45,18 @@ class MoneyDepositedType(Enum):
     CARD = "card"
 
 
-# Base retort used by `JsonEventSerializer`: built-in support for
-# `datetime`, `UUID`, `Decimal` and `Enum` plus custom `StreamId` handling
-default_retort = Retort(
-    recipe=[
-        loader(UUID, UUID),
-        dumper(UUID, str),
-        loader(StreamId, StreamId.from_value),
-        dumper(StreamId, lambda stream_id: stream_id.value),
-    ],
-)
+@pytest.fixture
+def default_retort(base_retort):
+    # Base retort used by `JsonEventSerializer`: built-in support for
+    # `datetime`, `UUID`, `Decimal` and `Enum` plus custom `StreamId` handling
+    return base_retort.extend(
+        recipe=[
+            loader(UUID, UUID),
+            dumper(UUID, str),
+            loader(StreamId, StreamId.from_value),
+            dumper(StreamId, lambda stream_id: stream_id.value),
+        ],
+    )
 
 
 @dataclass(frozen=True)
@@ -74,19 +78,20 @@ class MoneyDeposited:
 
 # A serializer variant that stores `datetime` as UNIX timestamps
 # for cross-language interop. It is built by extending the default retort.
-unix_timestamp_retort = default_retort.extend(
-    recipe=[
-        loader(datetime, lambda v: datetime.fromtimestamp(v, tz=timezone.utc)),
-        dumper(datetime, lambda v: int(v.timestamp())),
-    ],
-)
+def build_unix_timestamp_retort(default_retort):
+    return default_retort.extend(
+        recipe=[
+            loader(datetime, lambda v: datetime.fromtimestamp(v, tz=timezone.utc)),
+            dumper(datetime, lambda v: int(v.timestamp())),
+        ],
+    )
 
 
-def serialize_event(event, *, serializer_retort: Retort = default_retort) -> Dict[str, Any]:
+def serialize_event(event, serializer_retort: Retort) -> Dict[str, Any]:
     return serializer_retort.dump(event, type(event))
 
 
-def deserialize_event(data: Dict[str, Any], event_type, *, serializer_retort: Retort = default_retort):
+def deserialize_event(data: Dict[str, Any], event_type, serializer_retort: Retort):
     return serializer_retort.load(data, event_type)
 
 
@@ -106,14 +111,14 @@ MONEY_DEPOSITED = MoneyDeposited(
 )
 
 
-def test_default_retort_serializes_events():
-    assert serialize_event(ACCOUNT_OPENED) == {
+def test_default_retort_serializes_events(default_retort):
+    assert serialize_event(ACCOUNT_OPENED, default_retort) == {
         "account_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "stream_id": "account-42",
         "owner": "Alice",
         "opened_at": "2024-06-01T10:00:00+00:00",
     }
-    assert serialize_event(MONEY_DEPOSITED) == {
+    assert serialize_event(MONEY_DEPOSITED, default_retort) == {
         "account_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "stream_id": "account-42",
         "amount": "150.50",
@@ -122,16 +127,21 @@ def test_default_retort_serializes_events():
     }
 
 
-def test_default_retort_roundtrip():
+def test_default_retort_roundtrip(default_retort):
     for event in (ACCOUNT_OPENED, MONEY_DEPOSITED):
-        data = serialize_event(event)
-        assert deserialize_event(data, type(event)) == event
+        data = serialize_event(event, default_retort)
+        assert deserialize_event(data, type(event), default_retort) == event
 
 
-def test_extended_retort_uses_unix_timestamps():
+@pytest.fixture
+def unix_timestamp_retort(default_retort):
+    return build_unix_timestamp_retort(default_retort)
+
+
+def test_extended_retort_uses_unix_timestamps(unix_timestamp_retort):
     # `.extend()` overrides only `datetime` handling,
     # the rest of the types keep the default representation
-    assert serialize_event(MONEY_DEPOSITED, serializer_retort=unix_timestamp_retort) == {
+    assert serialize_event(MONEY_DEPOSITED, unix_timestamp_retort) == {
         "account_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "stream_id": "account-42",
         "amount": "150.50",
@@ -140,15 +150,15 @@ def test_extended_retort_uses_unix_timestamps():
     }
     assert (
         deserialize_event(
-            serialize_event(MONEY_DEPOSITED, serializer_retort=unix_timestamp_retort),
+            serialize_event(MONEY_DEPOSITED, unix_timestamp_retort),
             MoneyDeposited,
-            serializer_retort=unix_timestamp_retort,
+            unix_timestamp_retort,
         )
         == MONEY_DEPOSITED
     )
 
 
-def test_extended_retort_does_not_affect_default_one():
+def test_extended_retort_does_not_affect_default_one(default_retort):
     # The default retort must still serialize datetime as ISO strings
-    dumped = serialize_event(MONEY_DEPOSITED)
+    dumped = serialize_event(MONEY_DEPOSITED, default_retort)
     assert dumped["deposited_at"] == "2024-06-02T12:30:00+00:00"

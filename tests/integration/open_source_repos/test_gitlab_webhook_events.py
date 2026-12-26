@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 
+import pytest
 from tests_helpers import raises_exc
 
-from adaptix import Chain, ExtraSkip, P, Retort, loader, name_mapping
+from adaptix import Chain, ExtraSkip, P, loader, name_mapping
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
@@ -161,69 +162,71 @@ def resolve_has_conflicts(raw: Union[bool, str, None]) -> bool:  # noqa: FBT001
     return False
 
 
-retort = Retort(
-    recipe=[
-        # Webhook payloads contain many service fields that the model does not need.
-        # `extra_in="extra"` collects them into an `extra` field, so the model
-        # keeps the raw payload and can evolve without breaking on new upstream fields.
-        name_mapping(
-            MergeRequestEvent,
-            extra_in="extra",
-        ),
-        name_mapping(
-            MergeRequestAttributes,
-            extra_in="extra",
-        ),
-        name_mapping(
-            Author,
-            extra_in="extra",
-        ),
-        name_mapping(
-            PipelineEvent,
-            extra_in="extra",
-        ),
-        name_mapping(
-            PipelineAttributes,
-            extra_in="extra",
-        ),
-        name_mapping(
-            Job,
-            extra_in="extra",
-        ),
-        name_mapping(
-            MergeRequest,
-            extra_in="extra",
-        ),
-        loader(
-            P[MergeRequestAttributes].updated_at,
-            parse_updated_at,
-        ),
-        loader(
-            P[PipelineAttributes].created_at,
-            parse_updated_at,
-        ),
-        loader(
-            P[MergeRequest].updated_at,
-            parse_updated_at,
-        ),
-        loader(
-            P[MergeRequest].has_conflicts,
-            resolve_has_conflicts,
-            Chain.FIRST,
-        ),
-    ],
-)
+@pytest.fixture
+def retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            # Webhook payloads contain many service fields that the model does not need.
+            # `extra_in="extra"` collects them into an `extra` field, so the model
+            # keeps the raw payload and can evolve without breaking on new upstream fields.
+            name_mapping(
+                MergeRequestEvent,
+                extra_in="extra",
+            ),
+            name_mapping(
+                MergeRequestAttributes,
+                extra_in="extra",
+            ),
+            name_mapping(
+                Author,
+                extra_in="extra",
+            ),
+            name_mapping(
+                PipelineEvent,
+                extra_in="extra",
+            ),
+            name_mapping(
+                PipelineAttributes,
+                extra_in="extra",
+            ),
+            name_mapping(
+                Job,
+                extra_in="extra",
+            ),
+            name_mapping(
+                MergeRequest,
+                extra_in="extra",
+            ),
+            loader(
+                P[MergeRequestAttributes].updated_at,
+                parse_updated_at,
+            ),
+            loader(
+                P[PipelineAttributes].created_at,
+                parse_updated_at,
+            ),
+            loader(
+                P[MergeRequest].updated_at,
+                parse_updated_at,
+            ),
+            loader(
+                P[MergeRequest].has_conflicts,
+                resolve_has_conflicts,
+                Chain.FIRST,
+            ),
+        ],
+    )
 
 
-def load_merge_request_event(payload: Dict[str, Any]) -> MergeRequestEvent:
+def load_merge_request_event(retort, payload: Dict[str, Any]) -> MergeRequestEvent:
     return retort.load(payload, MergeRequestEvent)
 
 
-def load_pipeline_event(payload: Dict[str, Any]) -> PipelineEvent:
+def load_pipeline_event(retort, payload: Dict[str, Any]) -> PipelineEvent:
     return retort.load(payload, PipelineEvent)
 
 
-def load_merge_request(data: Dict[str, Any]) -> MergeRequest:
+def load_merge_request(retort, data: Dict[str, Any]) -> MergeRequest:
     return retort.load(
         {
             **data,
@@ -374,8 +377,8 @@ JOB_API_RESPONSE = {
 }
 
 
-def test_merge_request_event_loading():
-    event = load_merge_request_event(MERGE_REQUEST_EVENT_PAYLOAD)
+def test_merge_request_event_loading(retort):
+    event = load_merge_request_event(retort, MERGE_REQUEST_EVENT_PAYLOAD)
     assert event == MergeRequestEvent(
         object_kind="merge_request",
         event_type="merge_request",
@@ -420,8 +423,8 @@ def test_merge_request_event_loading():
     )
 
 
-def test_merge_request_event_dumping():
-    event = load_merge_request_event(MERGE_REQUEST_EVENT_PAYLOAD)
+def test_merge_request_event_dumping(retort):
+    event = load_merge_request_event(retort, MERGE_REQUEST_EVENT_PAYLOAD)
     dumped = retort.dump(event)
     # Collected extra fields survive the dumping as a nested `extra` key
     assert dumped["extra"]["repository"]["name"] == "test-dev"
@@ -431,8 +434,8 @@ def test_merge_request_event_dumping():
     assert dumped["object_attributes"]["extra"] == event.object_attributes.extra
 
 
-def test_pipeline_event_loading_and_dumping():
-    event = load_pipeline_event(PIPELINE_EVENT_PAYLOAD)
+def test_pipeline_event_loading_and_dumping(retort):
+    event = load_pipeline_event(retort, PIPELINE_EVENT_PAYLOAD)
     assert event == PipelineEvent(
         object_kind="pipeline",
         project_id=1,
@@ -466,12 +469,12 @@ def test_pipeline_event_loading_and_dumping():
     }
 
 
-def test_merge_request_api_response_loading():
-    loaded = load_merge_request(MERGE_REQUEST_API_RESPONSE)
+def test_merge_request_api_response_loading(retort):
+    loaded = load_merge_request(retort, MERGE_REQUEST_API_RESPONSE)
     assert loaded == MERGE_REQUEST_LOADED
 
 
-def test_merge_request_dumping_roundtrip():
+def test_merge_request_dumping_roundtrip(retort):
     # The model must survive dumping and reloading through the same retort.
     # Note: `extra` is dumped as a regular field, so the roundtrip wraps it
     # into another `extra` level; the raw upstream payload is never reloaded.
@@ -483,7 +486,7 @@ def test_merge_request_dumping_roundtrip():
     assert reloaded.has_conflicts == MERGE_REQUEST_LOADED.has_conflicts
 
 
-def test_job_api_response_loading():
+def test_job_api_response_loading(retort):
     assert retort.load(JOB_API_RESPONSE, Job) == Job(
         id=893,
         name="rspec:rubocop",
@@ -556,21 +559,23 @@ class MergeRequestSummary:
     detailed_merge_status: Optional[str] = None
 
 
-gitlab_retort = Retort(
-    recipe=[
-        name_mapping(
-            MergeRequestSummary,
-            map={
-                "merge_error": ["merge_request", "merge_error"],
-                "detailed_merge_status": ["merge_request", "detailed_merge_status"],
-            },
-            extra_in=ExtraSkip(),  # Skip unknown fields from API
-        ),
-    ],
-)
+@pytest.fixture
+def gitlab_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            name_mapping(
+                MergeRequestSummary,
+                map={
+                    "merge_error": ["merge_request", "merge_error"],
+                    "detailed_merge_status": ["merge_request", "detailed_merge_status"],
+                },
+                extra_in=ExtraSkip(),  # Skip unknown fields from API
+            ),
+        ],
+    )
 
 
-def test_nested_key_path_map_and_extra_skip():
+def test_nested_key_path_map_and_extra_skip(gitlab_retort):
     summary = gitlab_retort.load(
         {
             "iid": 3,
@@ -593,7 +598,7 @@ def test_nested_key_path_map_and_extra_skip():
     )
 
 
-def test_nested_fields_default_to_none_when_absent():
+def test_nested_fields_default_to_none_when_absent(gitlab_retort):
     # When the nested object is absent, adaptix raises `NoRequiredFieldsLoadError`
     # for the intermediate key: defaults of the target fields do not help
     raises_exc(

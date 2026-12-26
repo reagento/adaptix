@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from adaptix import NameStyle, Retort, name_mapping
+import pytest
+
+from adaptix import NameStyle, name_mapping
 
 
 class ValueType(Enum):
@@ -109,15 +111,19 @@ class PlanNodeDTO:
 
 # The API sends enum values as strings and may send `null` for
 # optional integers, so coercion is relaxed
-client_retort = Retort(strict_coercion=False)
+@pytest.fixture
+def client_retort(base_retort):
+    return base_retort.replace(strict_coercion=False)
+
 
 # JSON-RPC style API with camelCase field names
-json_rpc_retort = Retort(
-    strict_coercion=False,
-    recipe=[
-        name_mapping(name_style=NameStyle.CAMEL),
-    ],
-)
+@pytest.fixture
+def json_rpc_retort(base_retort):
+    return base_retort.replace(strict_coercion=False).extend(
+        recipe=[
+            name_mapping(name_style=NameStyle.CAMEL),
+        ],
+    )
 
 
 @dataclass
@@ -211,26 +217,26 @@ ETHEREUM_TX_RESPONSE = {
 }
 
 
-def load_topic_list(data: List[Dict[str, Any]]) -> List[TopicDTO]:
+def load_topic_list(json_rpc_retort, data: List[Dict[str, Any]]) -> List[TopicDTO]:
     # The real client loads topics with camelCase keys via `NameStyle.CAMEL`
     return json_rpc_retort.load(data, List[TopicDTO])
 
 
-def load_plan(data: Any) -> List[PlanNodeDTO]:
+def load_plan(client_retort, data: Any) -> List[PlanNodeDTO]:
     # The plan arrives as a JSON string inside the HTTP response
     return client_retort.load(json.loads(data), List[PlanNodeDTO])
 
 
-def load_topic_with_fields(data: Dict[str, Any]) -> TopicWithFieldsDTO:
+def load_topic_with_fields(client_retort, data: Dict[str, Any]) -> TopicWithFieldsDTO:
     return client_retort.load(data, TopicWithFieldsDTO)
 
 
-def load_requests(data: List[Dict[str, Any]]) -> List[RequestDTO]:
+def load_requests(json_rpc_retort, data: List[Dict[str, Any]]) -> List[RequestDTO]:
     return json_rpc_retort.load(data, List[RequestDTO])
 
 
-def test_load_topic_list_with_camel_case():
-    topics = load_topic_list(TOPIC_LIST_RESPONSE)
+def test_load_topic_list_with_camel_case(json_rpc_retort):
+    topics = load_topic_list(json_rpc_retort, TOPIC_LIST_RESPONSE)
     assert topics == [
         TopicDTO(
             id=101,
@@ -243,9 +249,9 @@ def test_load_topic_list_with_camel_case():
     ]
 
 
-def test_load_recursive_plan_tree():
+def test_load_recursive_plan_tree(client_retort):
     # Leaf nodes without optional fields keep `None`
-    assert load_plan(json.dumps(PLAN_RESPONSE)) == [
+    assert load_plan(client_retort, json.dumps(PLAN_RESPONSE)) == [
         PlanNodeDTO(
             uid="node-1",
             type=PlanNodeType.EVENT,
@@ -275,8 +281,8 @@ def test_load_recursive_plan_tree():
     ]
 
 
-def test_load_topic_with_nested_sections_and_fields():
-    assert load_topic_with_fields(TOPIC_WITH_FIELDS_RESPONSE) == TopicWithFieldsDTO(
+def test_load_topic_with_nested_sections_and_fields(client_retort):
+    assert load_topic_with_fields(client_retort, TOPIC_WITH_FIELDS_RESPONSE) == TopicWithFieldsDTO(
         topic=TopicDTO(
             id=101,
             event_id=5,
@@ -297,8 +303,8 @@ def test_load_topic_with_nested_sections_and_fields():
     )
 
 
-def test_load_requests_with_camel_case_and_nulls():
-    requests = load_requests(REQUEST_LIST_RESPONSE)
+def test_load_requests_with_camel_case_and_nulls(json_rpc_retort):
+    requests = load_requests(json_rpc_retort, REQUEST_LIST_RESPONSE)
     assert requests == [
         RequestDTO(
             id=501,
@@ -314,14 +320,14 @@ def test_load_requests_with_camel_case_and_nulls():
     ]
 
 
-def test_dump_requests_back_to_json():
-    requests = load_requests(REQUEST_LIST_RESPONSE)
+def test_dump_requests_back_to_json(json_rpc_retort):
+    requests = load_requests(json_rpc_retort, REQUEST_LIST_RESPONSE)
     dumped = json_rpc_retort.dump(requests, List[RequestDTO])
     assert dumped[0]["topicId"] == 101
     assert dumped[0]["status"] == "waiting"
 
 
-def test_load_camel_case_transaction():
+def test_load_camel_case_transaction(json_rpc_retort):
     # Unknown fields of the Ethereum API are not a problem for the default policy
     assert json_rpc_retort.load(ETHEREUM_TX_RESPONSE, Transaction) == Transaction(
         block_hash="0x05f71e1b2cb4f03e547739db15d080fd30c989eda04d37ce6264c5686e0722c9",

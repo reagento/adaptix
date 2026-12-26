@@ -38,8 +38,8 @@ JsonObject = Dict[str, Any]
 
 
 class AdaptixAdapter:
-    def __init__(self) -> None:
-        self._retort = Retort()
+    def __init__(self, retort: Retort) -> None:
+        self._retort = retort
 
     def dump_one(self, value: object) -> JsonObject:
         return self._retort.dump(value, Parent)  # type: ignore[arg-type]
@@ -69,27 +69,27 @@ def make_parent(seed: int) -> Parent:
     )
 
 
-def test_single_object_roundtrip():
-    adapter = AdaptixAdapter()
+def test_single_object_roundtrip(base_retort):
+    adapter = AdaptixAdapter(base_retort)
     parent = make_parent(1)
     assert adapter.load_one(adapter.dump_one(parent)) == parent
 
 
-def test_many_objects_roundtrip_with_explicit_list_type():
-    adapter = AdaptixAdapter()
+def test_many_objects_roundtrip_with_explicit_list_type(base_retort):
+    adapter = AdaptixAdapter(base_retort)
     parents = [make_parent(seed) for seed in range(5)]
     dumped = adapter.dump_many(parents)
     assert len(dumped) == 5
     assert adapter.load_many(dumped) == parents
 
 
-def test_dumping_bare_list_without_type_raises():
+def test_dumping_bare_list_without_type_raises(base_retort):
     # A known pitfall: Retort.dump cannot infer the type of a plain list
     with pytest.raises(ValueError, match="Cannot infer the actual type"):
-        Retort().dump([make_parent(1)])
+        base_retort.dump([make_parent(1)])
 
 
-def test_strict_coercion_rejects_string_int():
+def test_strict_coercion_rejects_string_int(base_retort):
     broken = {
         "foo": "parent",
         "count": "3",
@@ -103,12 +103,12 @@ def test_strict_coercion_rejects_string_int():
             f"while loading model <class '{Parent.__module__}.Parent'>",
             [with_trail(TypeLoadError(int, "3"), ["count"])],
         ),
-        lambda: Retort().load(broken, Parent),
+        lambda: base_retort.load(broken, Parent),
     )
 
 
-def test_non_strict_retort_coerces_string_int():
-    retort = Retort(strict_coercion=False)
+def test_non_strict_retort_coerces_string_int(base_retort):
+    retort = base_retort.replace(strict_coercion=False)
     broken = {
         "foo": "parent",
         "count": "3",

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, List, Optional
 
-from adaptix import P, Retort, loader
+from adaptix import P, loader
 from adaptix.conversion import get_converter, link_function
 
 
@@ -41,14 +41,14 @@ RAW_TASK = {
 }
 
 
-def load_model(obj: Any, target_type, retort_recipe=None):
+def load_model(base_retort, obj: Any, target_type, retort_recipe=None):
     """Generic model factory: `retort.load(obj, target_type)` with an optional recipe"""
-    retort = Retort() if retort_recipe is None else Retort(recipe=retort_recipe)
+    retort = base_retort if retort_recipe is None else base_retort.extend(recipe=retort_recipe)
     return retort.load(obj, target_type)
 
 
-def test_generic_dict_loading_into_dataclass():
-    assert load_model(RAW_TASK, TaskModel) == TaskModel(
+def test_generic_dict_loading_into_dataclass(base_retort):
+    assert load_model(base_retort, RAW_TASK, TaskModel) == TaskModel(
         id=1,
         title="Write tests",
         priority=Priority.HIGH,
@@ -57,22 +57,23 @@ def test_generic_dict_loading_into_dataclass():
     )
 
 
-def test_generic_factory_is_reusable_for_different_targets():
+def test_generic_factory_is_reusable_for_different_targets(base_retort):
     @dataclass
     class Point:
         x: int
         y: int
 
-    point = load_model({"x": 1, "y": 2}, Point)
+    point = load_model(base_retort, {"x": 1, "y": 2}, Point)
     assert point == Point(1, 2)
 
 
-def test_factory_accepts_custom_recipe():
+def test_factory_accepts_custom_recipe(base_retort):
     @dataclass
     class Slug:
         value: str
 
     slug = load_model(
+        base_retort,
         {"value": "Hello World"},
         Slug,
         retort_recipe=[loader(P[Slug].value, lambda value: value.lower().replace(" ", "-"))],
@@ -89,7 +90,7 @@ task_to_summary = get_converter(
 )
 
 
-def test_get_converter_between_model_classes():
-    task = load_model(RAW_TASK, TaskModel)
+def test_get_converter_between_model_classes(base_retort):
+    task = load_model(base_retort, RAW_TASK, TaskModel)
     summary = task_to_summary(task)
     assert summary == TaskSummary(id=1, title="Write tests", is_urgent=True)

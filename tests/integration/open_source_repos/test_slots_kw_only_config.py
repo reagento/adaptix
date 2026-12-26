@@ -11,7 +11,6 @@ from typing import Optional
 
 from tests_helpers import raises_exc
 
-from adaptix import Retort
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
@@ -58,8 +57,8 @@ TOML_LIKE = {
 }
 
 
-def test_full_config_is_loaded():
-    assert Retort().load(TOML_LIKE, Config) == Config(
+def test_full_config_is_loaded(base_retort):
+    assert base_retort.load(TOML_LIKE, Config) == Config(
         db=DbConfig(url="postgresql+asyncpg://crudik:secret@localhost/crudik", echo=True),
         web_auth=WebAuthConfig(
             client_id="abc",
@@ -71,30 +70,30 @@ def test_full_config_is_loaded():
     )
 
 
-def test_server_defaults_are_applied():
+def test_server_defaults_are_applied(base_retort):
     data = {**TOML_LIKE, "server": {}}
-    assert Retort().load(data, Config).server == ServerConfig()
+    assert base_retort.load(data, Config).server == ServerConfig()
 
 
-def test_kw_only_construction_roundtrips_through_dump():
-    config = Retort().load(TOML_LIKE, Config)
-    dumped = Retort().dump(config, Config)
+def test_kw_only_construction_roundtrips_through_dump(base_retort):
+    config = base_retort.load(TOML_LIKE, Config)
+    dumped = base_retort.dump(config, Config)
     assert dumped["server"]["port"] == 9000
     assert dumped["web_auth"]["scopes"] == ["read", "write"]
 
 
-def test_missing_required_section_raises():
+def test_missing_required_section_raises(base_retort):
     partial = {"db": TOML_LIKE["db"]}
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{Config.__module__}.Config'>",
             [NoRequiredFieldsLoadError({"web_auth", "server", "tracing"}, partial)],
         ),
-        lambda: Retort().load(partial, Config),
+        lambda: base_retort.load(partial, Config),
     )
 
 
-def test_unknown_section_is_ignored_by_default():
+def test_unknown_section_is_ignored_by_default(base_retort):
     data = {**TOML_LIKE, "extra_service": {"enabled": True}}
-    config = Retort().load(data, Config)
+    config = base_retort.load(data, Config)
     assert config.db.url  # loads fine, extra key does not break the model

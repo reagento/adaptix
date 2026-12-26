@@ -6,6 +6,8 @@ import typing
 from dataclasses import dataclass
 from typing import Any, List, Optional, TypeAlias, TypeVar
 
+import pytest
+
 from adaptix import (
     Omittable,
     Omitted,
@@ -76,13 +78,15 @@ class CreatePetRequest:
     attachment: Omittable[UploadedFile] = Omitted()
 
 
-DEFAULT_RETORT = Retort(
-    recipe=[
-        as_sentinel(Omitted),
-        name_mapping(omit_default=True),
-        dumper(UploadedFile, lambda file: file.to_tuple()),
-    ],
-)
+@pytest.fixture
+def default_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            as_sentinel(Omitted),
+            name_mapping(omit_default=True),
+            dumper(UploadedFile, lambda file: file.to_tuple()),
+        ],
+    )
 
 
 class AdaptixDumper:
@@ -105,23 +109,23 @@ class AdaptixLoader:
         return self.retort.load(data, tp)
 
 
-def test_sentinel_fields_are_omitted_from_request():
-    dumper_ = AdaptixDumper(DEFAULT_RETORT)
+def test_sentinel_fields_are_omitted_from_request(default_retort):
+    dumper_ = AdaptixDumper(default_retort)
     # omitted optional parameters are dropped entirely
     assert dumper_.dump(CreatePetRequest(name="Bob")) == {"name": "Bob"}
     assert dumper_.dump(CreatePetRequest(name="Bob", limit=5)) == {"name": "Bob", "limit": 5}
 
 
-def test_sentinel_field_is_restored_on_load():
-    loader = AdaptixLoader(DEFAULT_RETORT)
+def test_sentinel_field_is_restored_on_load(default_retort):
+    loader = AdaptixLoader(default_retort)
     request = loader.load({"name": "Bob"}, CreatePetRequest)
     # Missing fields stay as the `Omitted` sentinel,
     # so the dumper can drop them from the outgoing request
     assert request == CreatePetRequest(name="Bob", limit=Omitted(), attachment=Omitted())
 
 
-def test_uploaded_file_is_dumped_as_tuple():
-    dumped = AdaptixDumper(DEFAULT_RETORT).dump(
+def test_uploaded_file_is_dumped_as_tuple(default_retort):
+    dumped = AdaptixDumper(default_retort).dump(
         CreatePetRequest(
             name="Bob",
             attachment=UploadedFile(filename="photo.png", payload=b"\x89PNG", content_type="image/png"),
@@ -130,10 +134,10 @@ def test_uploaded_file_is_dumped_as_tuple():
     assert dumped["attachment"] == ("photo.png", b"\x89PNG", "image/png")
 
 
-def test_bytes_are_dumped_as_base64_by_default():
+def test_bytes_are_dumped_as_base64_by_default(default_retort):
     # adaptix dumps `bytes` as base64; unihttp overrides this only for raw markers
-    assert DEFAULT_RETORT.dump(b"hello") == "aGVsbG8="
-    assert DEFAULT_RETORT.load("aGVsbG8=", bytes) == b"hello"
+    assert default_retort.dump(b"hello") == "aGVsbG8="
+    assert default_retort.load("aGVsbG8=", bytes) == b"hello"
 
 
 @dataclass
@@ -147,33 +151,35 @@ class UploadRequest:
 # `bytes` dumps to base64 by default, but the recipe restores raw dumping
 # for fields marked with `RawMarker`; `TypeHintTagsUnwrappingProvider`
 # keeps the `Annotated` hints available for the marker loc-stack checker.
-UNIPET_RETORT = Retort(
-    recipe=[
-        as_sentinel(Omitted),
-        TypeHintTagsUnwrappingProvider(),
-        dumper(UploadedFile, lambda file: file.to_tuple()),
-        # bytes dumps to base64 by default, but here it must stay raw
-        dumper(ForMarkerLocStackChecker(), lambda x: x),
-    ],
-)
+@pytest.fixture
+def unipet_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            as_sentinel(Omitted),
+            TypeHintTagsUnwrappingProvider(),
+            dumper(UploadedFile, lambda file: file.to_tuple()),
+            # bytes dumps to base64 by default, but here it must stay raw
+            dumper(ForMarkerLocStackChecker(), lambda x: x),
+        ],
+    )
 
 
-def test_raw_marker_keeps_bytes_raw():
+def test_raw_marker_keeps_bytes_raw(unipet_retort):
     # without the marker the payload would be base64-encoded
-    dumped = UNIPET_RETORT.dump(UploadRequest(name="f", payload=b"\x89PNG"), UploadRequest)
+    dumped = unipet_retort.dump(UploadRequest(name="f", payload=b"\x89PNG"), UploadRequest)
     assert dumped == {"name": "f", "payload": b"\x89PNG"}
 
 
-def test_unmarked_bytes_are_still_base64():
+def test_unmarked_bytes_are_still_base64(unipet_retort):
     # control: the marker-bound dumper does not touch unmarked fields
     @dataclass
     class PlainRequest:
         payload: bytes
 
-    assert UNIPET_RETORT.dump(PlainRequest(payload=b"hello"), PlainRequest) == {"payload": "aGVsbG8="}
+    assert unipet_retort.dump(PlainRequest(payload=b"hello"), PlainRequest) == {"payload": "aGVsbG8="}
 
 
-def test_response_loading_roundtrip():
-    loader = AdaptixLoader(DEFAULT_RETORT)
+def test_response_loading_roundtrip(default_retort):
+    loader = AdaptixLoader(default_retort)
     request = CreatePetRequest(name="Bob", limit=10, tags=["cute"])
-    assert loader.load(DEFAULT_RETORT.dump(request), CreatePetRequest) == request
+    assert loader.load(default_retort.dump(request), CreatePetRequest) == request

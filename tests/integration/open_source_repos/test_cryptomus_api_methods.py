@@ -10,9 +10,10 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, Generic, List, Optional, TypeVar
 
+import pytest
 from tests_helpers import raises_exc
 
-from adaptix import Retort, name_mapping
+from adaptix import name_mapping
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 ResponseType = TypeVar("ResponseType")
@@ -27,11 +28,13 @@ class CreatePayment:
     url_return: Optional[str] = None
 
 
-retort = Retort(
-    recipe=[
-        name_mapping(CreatePayment, map={"order_id": "orderId", "url_return": "urlReturn"}),
-    ],
-)
+@pytest.fixture
+def retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            name_mapping(CreatePayment, map={"order_id": "orderId", "url_return": "urlReturn"}),
+        ],
+    )
 
 
 @dataclass
@@ -42,8 +45,8 @@ class Payment:
     paid: float
 
     @classmethod
-    def from_json(cls, data: Dict[str, Any]) -> "Payment":
-        return Retort(
+    def from_json(cls, data: Dict[str, Any], retort) -> "Payment":
+        return retort.extend(
             recipe=[
                 name_mapping(Payment, map={"order_id": "orderId"}),
             ],
@@ -55,11 +58,14 @@ class Method(Generic[ResponseType]):
     __api_method__: str
     __http_method__: str = "POST"
 
+    def __init__(self, retort):
+        self._retort = retort
+
     def to_json(self) -> Optional[Dict[str, Any]]:
         return None
 
     def build_response(self, json_string: str) -> ResponseType:
-        return self.__returning__.from_json(json.loads(json_string))  # type: ignore[attr-defined]
+        return self.__returning__.from_json(json.loads(json_string), self._retort)  # type: ignore[attr-defined]
 
 
 class CreatePaymentMethod(Method[Payment]):
@@ -68,24 +74,24 @@ class CreatePaymentMethod(Method[Payment]):
 
     def to_json(self) -> Optional[Dict[str, Any]]:
         request = CreatePayment(amount="10.5", currency="USDT", lifetime=3600)
-        return retort.dump(request, CreatePayment)
+        return self._retort.dump(request, CreatePayment)
 
 
-def test_shared_retort_dumps_request_dataclass():
+def test_shared_retort_dumps_request_dataclass(retort):
     request = CreatePayment(amount="10.5", currency="USDT", lifetime=3600, order_id="order-1")
     dumped = retort.dump(request, CreatePayment)
     assert dumped == {"amount": "10.5", "currency": "USDT", "lifetime": 3600, "orderId": "order-1", "urlReturn": None}
 
 
-def test_optional_request_fields_are_dumped_as_none():
+def test_optional_request_fields_are_dumped_as_none(retort):
     dumped = retort.dump(CreatePayment(amount="1", currency="BTC", lifetime=60), CreatePayment)
     assert dumped["orderId"] is None
     assert dumped["urlReturn"] is None
 
 
-def test_response_from_json_loads_response_dataclass():
+def test_response_from_json_loads_response_dataclass(base_retort):
     body = json.dumps({"uuid": "abc", "status": "created", "amount": "10.5", "paid": 0})
-    assert Retort().load(json.loads(body), Payment) == Payment(
+    assert base_retort.load(json.loads(body), Payment) == Payment(
         uuid="abc",
         status="created",
         amount="10.5",
@@ -93,30 +99,30 @@ def test_response_from_json_loads_response_dataclass():
     )
 
 
-def test_method_build_response_delegates_to_from_json():
-    method = CreatePaymentMethod()
+def test_method_build_response_delegates_to_from_json(base_retort):
+    method = CreatePaymentMethod(base_retort)
     assert method.build_response(
         json.dumps({"uuid": "x", "status": "created", "amount": "1", "paid": 0}),
     ) == Payment(uuid="x", status="created", amount="1", paid=0.0)
 
 
-def test_to_json_uses_dump_with_explicit_type():
-    dumped = CreatePaymentMethod().to_json()
+def test_to_json_uses_dump_with_explicit_type(base_retort):
+    dumped = CreatePaymentMethod(base_retort).to_json()
     assert dumped is not None
     assert dumped["currency"] == "USDT"
 
 
-def test_broken_response_raises_load_error():
+def test_broken_response_raises_load_error(base_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{Payment.__module__}.Payment'>",
             [NoRequiredFieldsLoadError({"amount", "paid", "status"}, {"uuid": "x"})],
         ),
-        lambda: Retort().load({"uuid": "x"}, Payment),
+        lambda: base_retort.load({"uuid": "x"}, Payment),
     )
 
 
-def test_list_of_responses_roundtrip():
+def test_list_of_responses_roundtrip(base_retort):
     payments = [Payment("a", "created", "1", 0), Payment("b", "paid", "2", 2)]
-    dumped = Retort().dump(payments, List[Payment])
-    assert Retort().load(dumped, List[Payment]) == payments
+    dumped = base_retort.dump(payments, List[Payment])
+    assert base_retort.load(dumped, List[Payment]) == payments

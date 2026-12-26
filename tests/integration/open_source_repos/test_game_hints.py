@@ -19,7 +19,7 @@ from uuid import UUID
 import pytest
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import Chain, P, Retort, dumper, loader, validator
+from adaptix import Chain, P, dumper, loader, validator
 from adaptix._internal.common import TypeHint
 from adaptix._internal.morphing.provider_template import ABCProxy
 from adaptix.load_error import AggregateLoadError, ValidationLoadError
@@ -198,26 +198,28 @@ class ConcreteProxy(ABCProxy):
         return self._impl
 
 
-retort = Retort(
-    recipe=[
-        loader(FileMetaLightweight, flatten_legacy_tg_link, Chain.FIRST),
-        # the production retort builds `HintsList` through the custom `parse`
-        # constructor: the model provider is proxied to `list[TimeHint]`,
-        # and the `Chain.LAST` loader wraps the parsed list with `parse`
-        loader(HintsList, lambda time_hints: HintsList.parse(time_hints), Chain.LAST),
-        ConcreteProxy(HintsList, list[TimeHint]),  # internal class, can be broken in next adaptix version
-        validator(
-            P[HintsList],
-            lambda hints: all(hint.time > 0 for hint in hints.time_hints),
-            error="time hints must have positive time",
-        ),
-        validator(
-            P[TimeHint].time,
-            lambda time: isinstance(time, int) and time > 0,
-            error="time must be positive",
-        ),
-    ],
-)
+@pytest.fixture
+def retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            loader(FileMetaLightweight, flatten_legacy_tg_link, Chain.FIRST),
+            # the production retort builds `HintsList` through the custom `parse`
+            # constructor: the model provider is proxied to `list[TimeHint]`,
+            # and the `Chain.LAST` loader wraps the parsed list with `parse`
+            loader(HintsList, lambda time_hints: HintsList.parse(time_hints), Chain.LAST),
+            ConcreteProxy(HintsList, list[TimeHint]),  # internal class, can be broken in next adaptix version
+            validator(
+                P[HintsList],
+                lambda hints: all(hint.time > 0 for hint in hints.time_hints),
+                error="time hints must have positive time",
+            ),
+            validator(
+                P[TimeHint].time,
+                lambda time: isinstance(time, int) and time > 0,
+                error="time must be positive",
+            ),
+        ],
+    )
 
 
 TEXT_HINT_PAYLOAD = {
@@ -288,14 +290,14 @@ UNSORTED_SCENARIO_PAYLOAD = [
 ]
 
 
-def test_hints_list_is_built_through_parse_loader():
+def test_hints_list_is_built_through_parse_loader(retort):
     # the production retort loads `HintsList` via a custom `parse` constructor
     # (`Chain.LAST`): the constructor sorts hints, so unsorted input is normalized
     hints_list = retort.load(UNSORTED_SCENARIO_PAYLOAD, HintsList)
     assert [time_hint.time for time_hint in hints_list.time_hints] == [5, 150]
 
 
-def test_load_discriminated_union_of_hints():
+def test_load_discriminated_union_of_hints(retort):
     assert retort.load(TIME_HINT_PAYLOAD, TimeHint) == TimeHint(
         time=150,
         hint=[
@@ -305,7 +307,7 @@ def test_load_discriminated_union_of_hints():
     )
 
 
-def test_load_legacy_and_flat_file_meta():
+def test_load_legacy_and_flat_file_meta(retort):
     # `tg_link` object is flattened into flat fields by the chained loader
     assert retort.load(FILE_META_LEGACY_PAYLOAD, FileMetaLightweight) == FileMetaLightweight(
         guid="0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c",
@@ -326,7 +328,7 @@ def test_load_legacy_and_flat_file_meta():
     )
 
 
-def test_load_every_hint_kind():
+def test_load_every_hint_kind(retort):
     assert retort.load(GPS_HINT_PAYLOAD, GpsHint) == GpsHint(latitude=59.93863, longitude=30.31413)
     assert retort.load(VENUE_HINT_PAYLOAD, VenueHint) == VenueHint(
         latitude=59.939095,
@@ -342,7 +344,7 @@ def test_load_every_hint_kind():
     )
 
 
-def test_load_full_scenario_with_validators():
+def test_load_full_scenario_with_validators(retort):
     hints_list = retort.load(SCENARIO_PAYLOAD, HintsList)
     assert hints_list.get_guids() == ["0d9c4a0e-4b1d-4c2e-9c9a-2e1e7f6d5b4c"]
 
@@ -362,7 +364,7 @@ def test_load_full_scenario_with_validators():
     )
 
 
-def test_dump_roundtrip_of_hints():
+def test_dump_roundtrip_of_hints(retort):
     hints_list = retort.load(SCENARIO_PAYLOAD, HintsList)
     # Optional fields are dumped even with `None` values,
     # so the dumped data has more keys than the original payload.
@@ -549,23 +551,26 @@ class GameWideScenario:
     conditions: GameConditions = field(default_factory=GameConditions)
 
 
-keys_retort = Retort(
-    recipe=[
-        # an ordered tuple in the domain, a json list on the wire — as when it was a set
-        dumper(P[KeyWinCondition].keys, list),
-        dumper(P[KeyEffectsCondition].keys, list),
-        loader(Conditions, lambda x: Conditions(x), Chain.LAST),
-        ConcreteProxy(
-            Conditions,
-            list[AnyCondition],
-        ),  # internal class, can be broken in next adaptix version
-        loader(GameConditions, lambda x: GameConditions(x), Chain.LAST),
-        ConcreteProxy(
-            GameConditions,
-            list[KeyEffectsCondition],
-        ),  # internal class, can be broken in next adaptix version
-    ],
-)
+@pytest.fixture
+def keys_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            # an ordered tuple in the domain, a json list on the wire — as when it was a set
+            dumper(P[KeyWinCondition].keys, list),
+            dumper(P[KeyEffectsCondition].keys, list),
+            loader(Conditions, lambda x: Conditions(x), Chain.LAST),
+            ConcreteProxy(
+                Conditions,
+                list[AnyCondition],
+            ),  # internal class, can be broken in next adaptix version
+            loader(GameConditions, lambda x: GameConditions(x), Chain.LAST),
+            ConcreteProxy(
+                GameConditions,
+                list[KeyEffectsCondition],
+            ),  # internal class, can be broken in next adaptix version
+        ],
+    )
+
 
 WIN_CONDITION_PAYLOAD = {
     "keys": ["ключ_победы"],
@@ -602,7 +607,7 @@ GAME_CONDITIONS_PAYLOAD = [
 ]
 
 
-def test_load_conditions_through_sequence_proxy():
+def test_load_conditions_through_sequence_proxy(keys_retort):
     conditions = keys_retort.load(LEVEL_CONDITIONS_PAYLOAD, Conditions)
 
     # the wrapper is constructed by the `Chain.LAST` loader, not the list provider
@@ -621,7 +626,7 @@ def test_load_conditions_through_sequence_proxy():
     assert conditions[0:1] == [KeyWinCondition(keys=("ключ_победы",))]
 
 
-def test_load_game_conditions_nested_in_scenario():
+def test_load_game_conditions_nested_in_scenario(keys_retort):
     scenario = keys_retort.load({"conditions": GAME_CONDITIONS_PAYLOAD}, GameWideScenario)
 
     assert isinstance(scenario.conditions, GameConditions)
@@ -642,7 +647,7 @@ def test_load_game_conditions_nested_in_scenario():
     assert list(decisions.get_all(set)) == [{"бонус_ключа_1"}, {"бонус_ключа_2"}]
 
 
-def test_load_game_conditions_rejects_level_up():
+def test_load_game_conditions_rejects_level_up(keys_retort):
     with pytest.raises(ValueError, match="game-wide keys can't move a team: level up isn't allowed"):
         keys_retort.load(
             [{"keys": ["ключ"], "effects": {"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "level_up": True}}],
@@ -650,7 +655,7 @@ def test_load_game_conditions_rejects_level_up():
         )
 
 
-def test_dump_conditions_with_tuple_keys():
+def test_dump_conditions_with_tuple_keys(keys_retort):
     conditions = keys_retort.load(LEVEL_CONDITIONS_PAYLOAD, Conditions)
     assert keys_retort.dump(conditions, list[AnyCondition]) == [
         {
@@ -670,6 +675,6 @@ def test_dump_conditions_with_tuple_keys():
     ]
 
 
-def test_conditions_validate_on_load_failure():
+def test_conditions_validate_on_load_failure(keys_retort):
     with pytest.raises(ValueError, match="Default win condition must be exactly once"):
         keys_retort.load([EFFECTS_CONDITION_PAYLOAD], Conditions)

@@ -14,7 +14,7 @@ from typing import Generic, List, TypeVar
 
 import pytest
 
-from adaptix import Chain, NameStyle, Retort, dumper, name_mapping
+from adaptix import Chain, NameStyle, dumper, name_mapping
 
 T = TypeVar("T")
 
@@ -43,19 +43,19 @@ class GenderQuery(Enum):
     ANY = 9
 
 
-body_retort = Retort()
+@pytest.fixture
+def query_dumper(base_retort):
+    return base_retort.extend(
+        recipe=[
+            dumper(bool, int),
+            dumper(int, str),
+            dumper(List[int], lambda values: ",".join(map(str, values)), Chain.LAST),
+            dumper(List[str], lambda values: ",".join(values), Chain.LAST),
+        ],
+    )
 
-query_dumper = Retort(
-    recipe=[
-        dumper(bool, int),
-        dumper(int, str),
-        dumper(List[int], lambda values: ",".join(map(str, values)), Chain.LAST),
-        dumper(List[str], lambda values: ",".join(values), Chain.LAST),
-    ],
-)
 
-
-def build_query(q: str, *, sort: bool, offset: int, count: int, gender: GenderQuery) -> dict:
+def build_query(query_dumper, q: str, *, sort: bool, offset: int, count: int, gender: GenderQuery) -> dict:
     """Mimics descanso's per-parameter query dumping (each value dumped with its type)."""
     params = {
         "q": q,
@@ -67,9 +67,9 @@ def build_query(q: str, *, sort: bool, offset: int, count: int, gender: GenderQu
     return {name: query_dumper.dump(value, type(value)) for name, value in params.items()}
 
 
-def test_query_params_are_stringified_for_vk_api():
+def test_query_params_are_stringified_for_vk_api(query_dumper):
     # VK expects bools as 0/1 and numbers as strings; enums dump to their value
-    assert build_query("tishka17", sort=False, offset=0, count=20, gender=GenderQuery.MALE) == {
+    assert build_query(query_dumper, "tishka17", sort=False, offset=0, count=20, gender=GenderQuery.MALE) == {
         "q": "tishka17",
         "sort": 0,
         "offset": "0",
@@ -78,22 +78,22 @@ def test_query_params_are_stringified_for_vk_api():
     }
 
 
-def test_list_query_params_are_comma_joined():
+def test_list_query_params_are_comma_joined(query_dumper):
     assert query_dumper.dump([1, 2, 3], List[int]) == "1,2,3"
 
 
-def test_list_of_strings_is_comma_joined():
+def test_list_of_strings_is_comma_joined(query_dumper):
     assert query_dumper.dump(["city", "country"], List[str]) == "city,country"
 
 
-def test_chain_last_lets_scalars_win_over_list_dumpers():
+def test_chain_last_lets_scalars_win_over_list_dumpers(query_dumper):
     # Chain.LAST on the list dumpers must not steal plain int/bool/str values
     assert query_dumper.dump(5, int) == "5"
     assert query_dumper.dump(True, bool) == 1  # noqa: FBT003 - the type argument is literally `bool`
     assert query_dumper.dump("x", str) == "x"
 
 
-def test_generic_response_is_loaded_from_vk_payload():
+def test_generic_response_is_loaded_from_vk_payload(base_retort):
     payload = {
         "response": {
             "count": 2,
@@ -103,7 +103,7 @@ def test_generic_response_is_loaded_from_vk_payload():
             ],
         },
     }
-    assert body_retort.load(payload, Response[UsersSearchResult]) == Response(
+    assert base_retort.load(payload, Response[UsersSearchResult]) == Response(
         response=UsersSearchResult(
             count=2,
             items=[
@@ -114,9 +114,9 @@ def test_generic_response_is_loaded_from_vk_payload():
     )
 
 
-def test_body_retort_uses_camel_case_for_jsonplaceholder():
+def test_body_retort_uses_camel_case_for_jsonplaceholder(base_retort):
     # The example.py retort maps snake_case fields to the API's camelCase
-    camel_retort = Retort(recipe=[name_mapping(name_style=NameStyle.CAMEL)])
+    camel_retort = base_retort.extend(recipe=[name_mapping(name_style=NameStyle.CAMEL)])
 
     @dataclass
     class Todo:
@@ -127,7 +127,7 @@ def test_body_retort_uses_camel_case_for_jsonplaceholder():
     assert dumped == {"userId": 7, "isCompleted": False}
 
 
-def test_dump_requires_an_explicit_type_for_bare_values():
+def test_dump_requires_an_explicit_type_for_bare_values(query_dumper):
     # descanso always passes the declared parameter type; dumping a bare
     # untyped value still works for primitives, but generic instances need a type
     with pytest.raises(ValueError, match="Cannot infer the actual type"):

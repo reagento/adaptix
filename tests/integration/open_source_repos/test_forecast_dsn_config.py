@@ -11,7 +11,6 @@ from typing import Optional
 from sqlalchemy import URL
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import Retort
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError, TypeLoadError
 
 
@@ -80,39 +79,39 @@ REDIS_SECTION = {
 }
 
 
-def test_database_part_is_loaded_and_renders_dsn():
-    part = Retort(strict_coercion=False).load(DB_SECTION, DatabaseConfigPart)
+def test_database_part_is_loaded_and_renders_dsn(base_retort):
+    part = base_retort.replace(strict_coercion=False).load(DB_SECTION, DatabaseConfigPart)
     assert part.make_dsn() == "postgresql+asyncpg://weather:weather-pass@db.internal:5432/forecast"
 
 
-def test_redis_optional_fields_stay_none():
+def test_redis_optional_fields_stay_none(base_retort):
     # `RedisConfigPart` has no `__eq__`, so `make_dsn` (which renders every
     # field, including `None` username/password and the default database)
     # is the single check that covers all the optional values at once
-    assert Retort().load(REDIS_SECTION, RedisConfigPart).make_dsn() == "redis://cache.internal:6379/0"
+    assert base_retort.load(REDIS_SECTION, RedisConfigPart).make_dsn() == "redis://cache.internal:6379/0"
 
 
-def test_redis_with_credentials_renders_full_dsn():
+def test_redis_with_credentials_renders_full_dsn(base_retort):
     section = {**REDIS_SECTION, "username": "cache", "password": "pw", "database": 3}
-    part = Retort().load(section, RedisConfigPart)
+    part = base_retort.load(section, RedisConfigPart)
     assert part.make_dsn() == "redis://cache:pw@cache.internal:6379/3"
 
 
-def test_missing_required_host_raises():
+def test_missing_required_host_raises(base_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{DatabaseConfigPart.__module__}.DatabaseConfigPart'>",
             [NoRequiredFieldsLoadError({"host"}, {"port": 5432, "username": "u", "password": "p", "database": "d"})],
         ),
-        lambda: Retort().load({"port": 5432, "username": "u", "password": "p", "database": "d"}, DatabaseConfigPart),
+        lambda: base_retort.load({"port": 5432, "username": "u", "password": "p", "database": "d"}, DatabaseConfigPart),
     )
 
 
-def test_wrong_port_type_raises():
+def test_wrong_port_type_raises(base_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{DatabaseConfigPart.__module__}.DatabaseConfigPart'>",
             [with_trail(TypeLoadError(int, "not-a-number"), ["port"])],
         ),
-        lambda: Retort().load({**DB_SECTION, "port": "not-a-number"}, DatabaseConfigPart),
+        lambda: base_retort.load({**DB_SECTION, "port": "not-a-number"}, DatabaseConfigPart),
     )

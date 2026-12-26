@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from adaptix import NameStyle, P, Retort, name_mapping
+import pytest
+
+from adaptix import NameStyle, P, name_mapping
 from adaptix.conversion import get_converter, impl_converter, link_function
 
 
@@ -88,7 +90,10 @@ chat_tg_to_dto = get_converter(
     ],
 )
 
-config_retort = Retort(recipe=[name_mapping(name_style=NameStyle.LOWER_KEBAB)])
+
+@pytest.fixture
+def config_retort(base_retort):
+    return base_retort.extend(recipe=[name_mapping(name_style=NameStyle.LOWER_KEBAB)])
 
 
 @impl_converter(recipe=[link_function(lambda config, paths: config.db, P[Config].db)])
@@ -113,13 +118,13 @@ def test_convert_tg_chat_to_dto_with_enum():
     assert chat == Chat(db_id=None, tg_id=7, type=ChatType.SUPERGROUP, title="Python")
 
 
-def test_load_kebab_case_config():
+def test_load_kebab_case_config(config_retort):
     assert config_retort.load(RAW_CONFIG, _Config) == _Config(
         db=DbConfig(dsn="postgresql://app:secret@localhost/db", echo=False),
     )
 
 
-def test_build_config_with_paths():
+def test_build_config_with_paths(config_retort):
     assert make_config(config_retort.load(RAW_CONFIG, _Config), Paths(base_dir="/srv/app")) == Config(
         db=DbConfig(dsn="postgresql://app:secret@localhost/db", echo=False),
     )

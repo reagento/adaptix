@@ -5,6 +5,7 @@
 from dataclasses import dataclass
 from typing import Any, FrozenSet, List, Set, Tuple, TypedDict
 
+import pytest
 from tests_helpers import raises_exc, with_trail
 
 from adaptix import (
@@ -66,19 +67,25 @@ def clean_not_parsed_fields(data):
     return {key: value for key, value in data.items() if value is not Special.NOT_LOADED}
 
 
-def build_retort(error_check) -> Retort:
-    return Retort(
+def build_retort(base_retort, error_check):
+    return base_retort.replace(strict_coercion=False).extend(
         recipe=[
             # Model level loader runs first and inspects the raw mapping
             loader(AnyModelLSC(), error_check, Chain.FIRST),
             # Env-like sources provide all values as strings
         ],
-        strict_coercion=False,
     )
 
 
-fail_retort = build_retort(check_not_parsed_fields)
-skip_retort = build_retort(clean_not_parsed_fields)
+@pytest.fixture
+def fail_retort(base_retort):
+    return build_retort(base_retort, check_not_parsed_fields)
+
+
+@pytest.fixture
+def skip_retort(base_retort):
+    return build_retort(base_retort, clean_not_parsed_fields)
+
 
 # The merged source marks fields missing in all sources with the sentinel
 MERGED_SOURCE = {
@@ -99,14 +106,14 @@ INCOMPLETE_SOURCE = {
 }
 
 
-def test_complete_source_loads():
+def test_complete_source_loads(fail_retort):
     assert fail_retort.load(MERGED_SOURCE, AppConfig) == AppConfig(
         debug=True,
         database=DatabaseConfig(host="localhost", port=5432),
     )
 
 
-def test_fail_mode_raises_on_missing_fields():
+def test_fail_mode_raises_on_missing_fields(fail_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{AppConfig.__module__}.AppConfig'>",
@@ -116,7 +123,7 @@ def test_fail_mode_raises_on_missing_fields():
     )
 
 
-def test_skip_mode_drops_missing_fields_to_defaults():
+def test_skip_mode_drops_missing_fields_to_defaults(skip_retort):
     # With the skip error mode the model loader filters the sentinel out,
     # so the dataclass default takes over
     assert skip_retort.load(INCOMPLETE_SOURCE, AppConfig) == AppConfig(
@@ -152,24 +159,25 @@ FLAT_ENV = {
 }
 
 
-flat_loading_retort = Retort(
-    recipe=[
-        # the config is loaded into a flat TypedDict whose keys are
-        # the generated env names
-        name_mapping(name_style=NameStyle.UPPER_SNAKE),
-        # comma-separated collections (Chain.FIRST: the split result is passed
-        # to the builtin iterable loader). The predicate lists every collection
-        # type that can arrive as a single env value
-        loader(P[set, list, tuple, frozenset], lambda s: s.split(","), Chain.FIRST),
-        # `set`/`frozenset` dump back as JSON-friendly collections
-        bound(set, IterableProvider(dump_as=list)),
-        bound(frozenset, IterableProvider(dump_as=tuple)),
-        # fixed-length tuples are dumped as tuples, not lists
-        ConstantLengthTupleProvider(),
-        ModelLoaderProvider(),
-    ],
-    strict_coercion=False,
-)
+@pytest.fixture
+def flat_loading_retort(base_retort):
+    return base_retort.replace(strict_coercion=False).extend(
+        recipe=[
+            # the config is loaded into a flat TypedDict whose keys are
+            # the generated env names
+            name_mapping(name_style=NameStyle.UPPER_SNAKE),
+            # comma-separated collections (Chain.FIRST: the split result is passed
+            # to the builtin iterable loader). The predicate lists every collection
+            # type that can arrive as a single env value
+            loader(P[set, list, tuple, frozenset], lambda s: s.split(","), Chain.FIRST),
+            # `set`/`frozenset` dump back as JSON-friendly collections
+            bound(set, IterableProvider(dump_as=list)),
+            bound(frozenset, IterableProvider(dump_as=tuple)),
+            # fixed-length tuples are dumped as tuples, not lists
+            ConstantLengthTupleProvider(),
+            ModelLoaderProvider(),
+        ],
+    )
 
 
 # the dumping retort maps each field of the nested model to its env key
@@ -195,19 +203,21 @@ class DbNestedConfig:
     allowed: FrozenSet[str]
 
 
-flat_dumping_retort = Retort(
-    recipe=[
-        # the collection dump overrides must precede the model mapping:
-        # `bound` matches the field location, `name_mapping` the model location
-        bound(set, IterableProvider(dump_as=list)),
-        bound(frozenset, IterableProvider(dump_as=tuple)),
-        name_mapping(DbNestedConfig, map=FLAT_NAMES),
-        as_is_dumper(~P[DbNestedConfig]),
-    ],
-)
+@pytest.fixture
+def flat_dumping_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            # the collection dump overrides must precede the model mapping:
+            # `bound` matches the field location, `name_mapping` the model location
+            bound(set, IterableProvider(dump_as=list)),
+            bound(frozenset, IterableProvider(dump_as=tuple)),
+            name_mapping(DbNestedConfig, map=FLAT_NAMES),
+            as_is_dumper(~P[DbNestedConfig]),
+        ],
+    )
 
 
-def test_flat_env_keys_are_loaded_into_nested_config():
+def test_flat_env_keys_are_loaded_into_nested_config(flat_loading_retort):
     config = flat_loading_retort.load(FLAT_ENV, TypedFlatConfig)
     assert config == TypedFlatConfig(
         app_db_host="localhost",
@@ -219,7 +229,7 @@ def test_flat_env_keys_are_loaded_into_nested_config():
     )
 
 
-def test_dumping_retort_restores_flat_env_keys():
+def test_dumping_retort_restores_flat_env_keys(flat_dumping_retort):
     dumped = flat_dumping_retort.dump(
         DbNestedConfig(
             host="localhost",
@@ -245,7 +255,7 @@ def test_dumping_retort_restores_flat_env_keys():
     }
 
 
-def test_flat_source_roundtrip():
+def test_flat_source_roundtrip(flat_loading_retort, flat_dumping_retort):
     # load from flat env, dump back: the flat mapping is restored
     loaded = flat_loading_retort.load(FLAT_ENV, TypedFlatConfig)
     nested = DbNestedConfig(
@@ -296,6 +306,10 @@ class MergeProvider(LocatedRequestMethodsProvider):
 
 
 class MergeRetort(Retort):
+    # The retort itself cannot be built from `base_retort` here: the point of
+    # the test is that a *custom Retort subclass* adds a provider globally
+    # via the `_get_recipe_tail` hook (as `fuente`'s retorts do)
+
     def _get_recipe_tail(self):
         return (*super()._get_recipe_tail(), MergeProvider())
 

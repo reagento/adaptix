@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import List, TypedDict
 
+import pytest
 from tests_helpers import raises_exc, with_trail
 
 from adaptix import DebugTrail, Mediator, P, Provider, Retort, dumper, loader, validator
@@ -100,34 +101,43 @@ class DualRetort:
         return self._rich_factory()
 
 
-BASE_FAST = Retort(strict_coercion=False, debug_trail=DebugTrail.DISABLE)
-BASE_RICH = Retort(strict_coercion=False, debug_trail=DebugTrail.ALL)
+@pytest.fixture
+def base_fast(base_retort):
+    return base_retort.replace(strict_coercion=False, debug_trail=DebugTrail.DISABLE)
 
 
-def build_retort() -> Retort:
-    return BASE_FAST.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS])
+@pytest.fixture
+def base_rich(base_retort):
+    return base_retort.replace(strict_coercion=False)
 
 
-dual_retort = DualRetort(build_retort(), lambda: BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS]))
+def build_retort(base) -> Retort:
+    return base.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS])
+
+
+@pytest.fixture
+def dual_retort(base_fast, base_rich):
+    return DualRetort(build_retort(base_fast), lambda: build_retort(base_rich))
+
 
 ENV_DATA = {"port": "8080", "timeout": "1h30m", "workers": "4"}
 BROKEN_ENV_DATA = {"port": "8080", "timeout": "1x30m", "workers": "4"}
 
 
-def test_load_config_from_string_values():
+def test_load_config_from_string_values(dual_retort):
     config = dual_retort.load(ENV_DATA, ServerConfig)
     assert config == ServerConfig(port=8080, timeout=timedelta(minutes=90), workers=4)
 
 
-def test_fast_retort_is_used_on_happy_path():
+def test_fast_retort_is_used_on_happy_path(base_fast, base_rich):
     # The RICH retort must not be built unless an error happens
-    fresh = DualRetort(build_retort(), lambda: BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS]))
+    fresh = DualRetort(build_retort(base_fast), lambda: build_retort(base_rich))
     fresh.load(ENV_DATA, ServerConfig)
     assert not fresh.rich_built
 
 
-def test_rich_retort_replays_failed_load():
-    fresh = DualRetort(build_retort(), lambda: BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS]))
+def test_rich_retort_replays_failed_load(base_fast, base_rich):
+    fresh = DualRetort(build_retort(base_fast), lambda: build_retort(base_rich))
     # The RICH retort was built lazily, only for the error path,
     # and its error carries the field-path trail
     raises_exc(
@@ -145,7 +155,7 @@ def test_rich_retort_replays_failed_load():
     assert fresh.rich_built
 
 
-def test_dump_config_uses_default_dumpers():
+def test_dump_config_uses_default_dumpers(dual_retort):
     dumped = dual_retort._fast.dump(ServerConfig(8080, timedelta(minutes=5), 4))
     assert dumped == {"port": 8080, "timeout": "300s", "workers": 4}
 
@@ -187,24 +197,26 @@ def make_each_provider(location, inner, error_message: str):
     return validator(location, all_pass, build_error)
 
 
-VALIDATED_RETORT = BASE_RICH.extend(
-    recipe=[
-        make_each_provider(
-            P[ClusterConfig].endpoints,
-            PortPredicate(),
-            "each endpoint must contain a valid port",
-        ),
-    ],
-)
+@pytest.fixture
+def validated_retort(base_rich):
+    return base_rich.extend(
+        recipe=[
+            make_each_provider(
+                P[ClusterConfig].endpoints,
+                PortPredicate(),
+                "each endpoint must contain a valid port",
+            ),
+        ],
+    )
 
 
-def test_each_validator_passes_on_valid_collection():
-    assert VALIDATED_RETORT.load({"endpoints": ["8080", "9090"]}, ClusterConfig) == ClusterConfig(
+def test_each_validator_passes_on_valid_collection(validated_retort):
+    assert validated_retort.load({"endpoints": ["8080", "9090"]}, ClusterConfig) == ClusterConfig(
         endpoints=["8080", "9090"],
     )
 
 
-def test_each_validator_aggregates_errors_trailed_by_index():
+def test_each_validator_aggregates_errors_trailed_by_index(validated_retort):
     # every bad element produces its own `ValidationLoadError` trailed
     # by the element index, and they are aggregated into one error
     raises_exc(
@@ -223,7 +235,7 @@ def test_each_validator_aggregates_errors_trailed_by_index():
                 ),
             ],
         ),
-        lambda: VALIDATED_RETORT.load({"endpoints": ["8080", "99999999", "abc"]}, ClusterConfig),
+        lambda: validated_retort.load({"endpoints": ["8080", "99999999", "abc"]}, ClusterConfig),
     )
 
 
@@ -236,32 +248,34 @@ class MailConfig:
     password: str
 
 
-ROOT_VALIDATED_RETORT = BASE_RICH.extend(
-    recipe=[
-        validator(
-            P[MailConfig],
-            lambda config: bool(config.password) or not config.login,
-            "password must not be empty",
-        ),
-    ],
-)
+@pytest.fixture
+def root_validated_retort(base_rich):
+    return base_rich.extend(
+        recipe=[
+            validator(
+                P[MailConfig],
+                lambda config: bool(config.password) or not config.login,
+                "password must not be empty",
+            ),
+        ],
+    )
 
 
-def test_root_validator_passes_on_valid_config():
+def test_root_validator_passes_on_valid_config(root_validated_retort):
     # the credentials are test fixtures, not real secrets
     password = "secret"  # noqa: S105 - test fixture
-    assert ROOT_VALIDATED_RETORT.load({"login": "user", "password": password}, MailConfig) == MailConfig(
+    assert root_validated_retort.load({"login": "user", "password": password}, MailConfig) == MailConfig(
         login="user",
         password=password,
     )
 
 
-def test_root_validator_rejects_cross_field_violation():
+def test_root_validator_rejects_cross_field_violation(root_validated_retort):
     # the root validator receives the *loaded model*, not the raw mapping;
     # the error is raised at the model location, so it carries an empty trail
     raises_exc(
         ValidationLoadError("password must not be empty", MailConfig(login="user", password="")),
-        lambda: ROOT_VALIDATED_RETORT.load({"login": "user", "password": ""}, MailConfig),
+        lambda: root_validated_retort.load({"login": "user", "password": ""}, MailConfig),
     )
 
 
@@ -309,13 +323,16 @@ class OpenCreds(TypedDict):
 
 OpenCreds.__closed__ = False
 
-TYPED_DICT_RETORT = Retort(recipe=[TypedDictModelLoaderProvider()])
+
+@pytest.fixture
+def typed_dict_retort(base_retort):
+    return base_retort.extend(recipe=[TypedDictModelLoaderProvider()])
 
 
-def test_closed_typed_dict_forbids_extra_keys():
+def test_closed_typed_dict_forbids_extra_keys(typed_dict_retort):
     # the builtin TypedDict loader silently drops extra keys, the provider
     # turns closed TypedDicts into a hard error
-    assert TYPED_DICT_RETORT.load({"login": "a", "password": "b"}, ClosedCreds) == {
+    assert typed_dict_retort.load({"login": "a", "password": "b"}, ClosedCreds) == {
         "login": "a",
         "password": "b",
     }
@@ -324,13 +341,13 @@ def test_closed_typed_dict_forbids_extra_keys():
             f"while loading model <class '{ClosedCreds.__module__}.ClosedCreds'>",
             [ExtraFieldsLoadError({"extra"}, {"login": "a", "password": "b", "extra": 1})],
         ),
-        lambda: TYPED_DICT_RETORT.load({"login": "a", "password": "b", "extra": 1}, ClosedCreds),
+        lambda: typed_dict_retort.load({"login": "a", "password": "b", "extra": 1}, ClosedCreds),
     )
 
 
-def test_open_typed_dict_collects_extra_keys():
+def test_open_typed_dict_collects_extra_keys(typed_dict_retort):
     # open TypedDicts gather all unmapped keys into the `extra` field
-    assert TYPED_DICT_RETORT.load({"login": "a", "other": 1, "x": 2}, OpenCreds) == {
+    assert typed_dict_retort.load({"login": "a", "other": 1, "x": 2}, OpenCreds) == {
         "login": "a",
         "extra": {"other": 1, "x": 2},
     }
@@ -358,21 +375,23 @@ class AliasProvider(Provider):
         return [(LoaderRequest, AlwaysTrueRequestChecker(), self._wrap_handler)]
 
 
-ALIASED_RETORT = BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS, AliasProvider({"worker_count": "workers"})])
+@pytest.fixture
+def aliased_retort(base_rich):
+    return base_rich.extend(recipe=[*STRING_VALUE_LOADERS, AliasProvider({"worker_count": "workers"})])
 
 
-def test_alias_provider_renames_input_keys():
-    assert ALIASED_RETORT.load(
+def test_alias_provider_renames_input_keys(aliased_retort):
+    assert aliased_retort.load(
         {"port": "8080", "timeout": "300s", "worker_count": "2"},
         ServerConfig,
     ) == ServerConfig(port=8080, timeout=timedelta(minutes=5), workers=2)
 
 
-def test_error_field_path_is_extracted_with_get_trail():
+def test_error_field_path_is_extracted_with_get_trail(base_rich):
     # dature walks the error tree with `get_trail` to build human-readable
     # messages with the full field path
     try:
-        BASE_RICH.extend(recipe=[*STRING_VALUE_LOADERS]).load(BROKEN_ENV_DATA, ServerConfig)
+        base_rich.extend(recipe=[*STRING_VALUE_LOADERS]).load(BROKEN_ENV_DATA, ServerConfig)
     except AggregateLoadError as e:
         sub_exception = e.exceptions[0]
         assert list(get_trail(sub_exception)) == ["timeout"]

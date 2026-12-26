@@ -25,8 +25,8 @@ class User(NamedTuple):
 class RetortAdapter:
     """Mimics jobify's adapter protocol: plain load/dump methods."""
 
-    def __init__(self) -> None:
-        self._retort = Retort()
+    def __init__(self, retort: Retort) -> None:
+        self._retort = retort
 
     def dump(self, value: Any, tp: Any = None) -> Any:
         return self._retort.dump(value)
@@ -43,8 +43,8 @@ def make_user() -> User:
     )
 
 
-def test_named_tuple_is_dumped_to_json_shape():
-    dumped = Retort().dump(make_user())
+def test_named_tuple_is_dumped_to_json_shape(base_retort):
+    dumped = base_retort.dump(make_user())
     assert dumped == {
         "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "name": "Ivan Zolo",
@@ -52,30 +52,30 @@ def test_named_tuple_is_dumped_to_json_shape():
     }
 
 
-def test_named_tuple_roundtrip_with_explicit_type():
+def test_named_tuple_roundtrip_with_explicit_type(base_retort):
     user = make_user()
-    loaded = Retort().load(Retort().dump(user), User)
+    loaded = base_retort.load(base_retort.dump(user), User)
     assert loaded == user
 
 
-def test_list_of_named_tuples_roundtrip():
+def test_list_of_named_tuples_roundtrip(base_retort):
     users = [make_user(), make_user()._replace(name="Anna")]
-    dumped = Retort().dump(users, List[User])
+    dumped = base_retort.dump(users, List[User])
     assert len(dumped) == 2
-    assert Retort().load(dumped, List[User]) == users
+    assert base_retort.load(dumped, List[User]) == users
 
 
-def test_adapter_protocol_matches_jobify_usage():
-    adapter = RetortAdapter()
+def test_adapter_protocol_matches_jobify_usage(base_retort):
+    adapter = RetortAdapter(base_retort)
     assert isinstance(adapter.dump(make_user()), dict)
     assert adapter.load(adapter.dump(make_user()), User) == make_user()
 
 
-def test_missing_field_raises():
+def test_missing_field_raises(base_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{User.__module__}.User'>",
             [NoRequiredFieldsLoadError({"created_at"}, {"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"})],
         ),
-        lambda: Retort().load({"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"}, User),
+        lambda: base_retort.load({"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"}, User),
     )

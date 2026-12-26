@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from enum import IntEnum
 from typing import Any, Dict, List, Optional
 
-from adaptix import ExtraSkip, P, Retort, as_is_dumper, as_is_loader, dumper, loader, name_mapping
+import pytest
+
+from adaptix import ExtraSkip, P, as_is_dumper, as_is_loader, dumper, loader, name_mapping
 from adaptix.conversion import ConversionRetort, coercer, link_function
 
 
@@ -100,24 +102,25 @@ class MessagePayloadDto:
 build_storage_key_dumper = dumper(P[PlanSnapshotDto].avatar, lambda key: f"{key.prefix}:{','.join(key.parts)}")
 
 
-retort = Retort(
-    recipe=[
-        # Unknown fields must never break loading stored messages
-        name_mapping(extra_in=ExtraSkip()),
-        # `datetime` objects are already parsed by the storage layer,
-        # so the default ISO format provider must be replaced with a pass-through
-        as_is_loader(datetime),
-        as_is_dumper(datetime),
-        # JSON object keys are always strings, but the model uses enum keys
-        loader(
-            dict[ReferralLevel, int],
-            lambda data: {ReferralLevel(int(k)): v for k, v in data.items()},
-        ),
-        # Custom dumper for the storage key field
-        build_storage_key_dumper,
-    ],
-    strict_coercion=False,
-)
+@pytest.fixture
+def retort(base_retort):
+    return base_retort.replace(strict_coercion=False).extend(
+        recipe=[
+            # Unknown fields must never break loading stored messages
+            name_mapping(extra_in=ExtraSkip()),
+            # `datetime` objects are already parsed by the storage layer,
+            # so the default ISO format provider must be replaced with a pass-through
+            as_is_loader(datetime),
+            as_is_dumper(datetime),
+            # JSON object keys are always strings, but the model uses enum keys
+            loader(
+                dict[ReferralLevel, int],
+                lambda data: {ReferralLevel(int(k)): v for k, v in data.items()},
+            ),
+            # Custom dumper for the storage key field
+            build_storage_key_dumper,
+        ],
+    )
 
 
 @dataclass
@@ -156,19 +159,21 @@ class PaymentGatewayDto:
     settings: Optional[YooKassaGatewaySettingsDto] = None
 
 
-conversion_retort = ConversionRetort(
-    recipe=[
-        # Enum roles are stored as integers in JSONB columns
-        coercer(int, Role, Role),
-        # Raw payloads from the DB are converted by reusing the morphing retort loader
-        coercer(MessageRow, MessagePayloadDto, lambda row: retort.load(row.payload, MessagePayloadDto)),
-        # Gateway settings are loaded by a dedicated function
-        link_function(convert_settings, "settings"),
-    ],
-)
+@pytest.fixture
+def conversion_retort(retort):
+    return ConversionRetort(
+        recipe=[
+            # Enum roles are stored as integers in JSONB columns
+            coercer(int, Role, Role),
+            # Raw payloads from the DB are converted by reusing the morphing retort loader
+            coercer(MessageRow, MessagePayloadDto, lambda row: retort.load(row.payload, MessagePayloadDto)),
+            # Gateway settings are loaded by a dedicated function
+            link_function(convert_settings, "settings"),
+        ],
+    )
 
 
-def test_load_stored_message_with_unknown_fields():
+def test_load_stored_message_with_unknown_fields(retort):
     assert retort.load(
         {
             "text": "Ваш приём завтра",
@@ -184,7 +189,7 @@ def test_load_stored_message_with_unknown_fields():
     )
 
 
-def test_as_is_datetime_passes_through():
+def test_as_is_datetime_passes_through(retort):
     moment = datetime(2024, 7, 1, 9, 0, tzinfo=timezone.utc)
     # With `as_is_loader`/`as_is_dumper` datetime objects are kept as-is
     assert retort.load({"enabled": True, "send_at": moment}, NotificationSettingsDto) == (
@@ -196,19 +201,19 @@ def test_as_is_datetime_passes_through():
     }
 
 
-def test_load_dict_with_enum_keys():
+def test_load_dict_with_enum_keys(retort):
     settings = retort.load({"levels": {"1": 10, "2": 25}}, ReferralSettingsDto)
     assert settings.levels == {ReferralLevel.BRONZE: 10, ReferralLevel.SILVER: 25}
 
 
-def test_storage_key_dumper_at_any_depth():
+def test_storage_key_dumper_at_any_depth(retort):
     key = StorageKey(prefix="storage", parts=["avatars", "user-42"])
     plan = PlanSnapshotDto(name="basic", price_details=PriceDetailsDto(price="1"), duration_days=1, avatar=key)
     dumped = retort.dump(plan, PlanSnapshotDto)
     assert dumped["avatar"] == "storage:avatars,user-42"
 
 
-def test_strict_coercion_off_loads_env_like_values():
+def test_strict_coercion_off_loads_env_like_values(retort):
     # `strict_coercion=False` allows "true"/"42" strings from env vars and INI files
     assert retort.load(
         {
@@ -224,7 +229,7 @@ def test_strict_coercion_off_loads_env_like_values():
     )
 
 
-def test_conversion_retort_builds_dto_from_db_model():
+def test_conversion_retort_builds_dto_from_db_model(conversion_retort):
     convert = conversion_retort.get_converter(PaymentGateway, PaymentGatewayDto)
     dto = convert(
         PaymentGateway(
@@ -243,7 +248,7 @@ def test_conversion_retort_builds_dto_from_db_model():
     )
 
 
-def test_conversion_retort_coerces_enum_roles():
+def test_conversion_retort_coerces_enum_roles(conversion_retort):
     @dataclass
     class AccessSettingsRow:
         roles: List[int]
@@ -254,7 +259,7 @@ def test_conversion_retort_coerces_enum_roles():
     assert convert(AccessSettingsRow(roles=[0, 2])) == AccessSettingsDto(roles=[Role.USER, Role.ADMIN])
 
 
-def test_conversion_retort_uses_morphing_loader_for_nested_dtos():
+def test_conversion_retort_uses_morphing_loader_for_nested_dtos(conversion_retort):
     convert = conversion_retort.get_converter(MessageRow, MessagePayloadDto)
     assert convert(MessageRow(payload={"text": "hi", "media_type": 1, "unknown": 1})) == MessagePayloadDto(
         text="hi",

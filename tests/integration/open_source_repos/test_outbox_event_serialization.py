@@ -7,17 +7,22 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from adaptix import Retort, dumper
+import pytest
+
+from adaptix import dumper
 from adaptix.conversion import coercer, get_converter
+
 
 # Retort that converts `UUID` to string and `datetime` to ISO format.
 # In the original project it also feeds an outbox message serialization.
-event_retort = Retort(
-    recipe=[
-        dumper(UUID, str),
-        dumper(datetime, lambda dt: dt.isoformat()),
-    ],
-)
+@pytest.fixture
+def event_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            dumper(UUID, str),
+            dumper(datetime, lambda dt: dt.isoformat()),
+        ],
+    )
 
 
 @dataclass(frozen=True)
@@ -46,7 +51,7 @@ class AnswerChecked(Event):
     score: float
 
 
-def serialize_event(event: Event) -> str:
+def serialize_event(event_retort, event: Event) -> str:
     # Just like the real serializer: dump to dict and turn into JSON
     return json.dumps(event_retort.dump(event))
 
@@ -70,7 +75,7 @@ ANSWER_CHECKED = AnswerChecked(
 )
 
 
-def test_dump_question_asked():
+def test_dump_question_asked(event_retort):
     assert event_retort.dump(QUESTION_ASKED) == {
         "event_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "event_date": "2024-05-17T12:30:45+00:00",
@@ -80,7 +85,7 @@ def test_dump_question_asked():
     }
 
 
-def test_dump_answer_checked():
+def test_dump_answer_checked(event_retort):
     assert event_retort.dump(ANSWER_CHECKED) == {
         "event_id": "7ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "event_date": "2024-05-17T12:35:00+00:00",
@@ -92,13 +97,13 @@ def test_dump_answer_checked():
     }
 
 
-def test_serialize_to_json_outbox_payload():
-    payload = json.loads(serialize_event(QUESTION_ASKED))
+def test_serialize_to_json_outbox_payload(event_retort):
+    payload = json.loads(serialize_event(event_retort, QUESTION_ASKED))
     assert payload["event_id"] == "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
     assert payload["event_date"] == "2024-05-17T12:30:45+00:00"
 
 
-def test_dumped_events_are_json_serializable():
+def test_dumped_events_are_json_serializable(event_retort):
     # The whole point of the outbox: everything must end up in a JSON column
     for event in (QUESTION_ASKED, ANSWER_CHECKED):
         assert isinstance(json.dumps(event_retort.dump(event)), str)

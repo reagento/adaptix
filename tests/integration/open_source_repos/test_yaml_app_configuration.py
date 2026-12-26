@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Dict, List, Optional
 
+import pytest
 from tests_helpers import raises_exc, with_trail
 
 from adaptix import Retort, dumper, loader
@@ -78,7 +79,10 @@ class Configuration:
 
 # The application builds one retort with relaxed coercion and reuses it
 # for every configuration section
-app_retort = Retort(strict_coercion=False)
+@pytest.fixture
+def app_retort(base_retort):
+    return base_retort.replace(strict_coercion=False)
+
 
 RAW_CONFIG = {
     "bot": {
@@ -111,12 +115,12 @@ RAW_CONFIG = {
 }
 
 
-def build_configuration() -> Configuration:
+def build_configuration(app_retort) -> Configuration:
     return Configuration.from_raw(RAW_CONFIG, app_retort)
 
 
-def test_configuration_is_loaded_section_by_section():
-    assert build_configuration() == Configuration(
+def test_configuration_is_loaded_section_by_section(app_retort):
+    assert build_configuration(app_retort) == Configuration(
         bot=BotConfig(
             token="123:abc",  # noqa: S106 - test fixture
             super_admins=[1, 2, 3],
@@ -143,8 +147,8 @@ def test_configuration_is_loaded_section_by_section():
     )
 
 
-def test_string_values_are_coerced():
-    config = build_configuration()
+def test_string_values_are_coerced(app_retort):
+    config = build_configuration(app_retort)
     # `port` and pool sizes come from YAML as strings
     assert (config.db.port, config.db.sql_alchemy.max_overflow, config.db.sql_alchemy.pool_size) == (
         5432,
@@ -153,8 +157,8 @@ def test_string_values_are_coerced():
     )
 
 
-def test_defaults_are_applied():
-    config = build_configuration()
+def test_defaults_are_applied(app_retort):
+    config = build_configuration(app_retort)
     # `driver` falls back to the default, and the whole webhook
     # section is built from its defaults plus the payload values
     assert config.db.driver == "psycopg"
@@ -166,14 +170,14 @@ def test_defaults_are_applied():
     )
 
 
-def test_computed_properties_work_after_loading():
-    config = build_configuration()
+def test_computed_properties_work_after_loading(app_retort):
+    config = build_configuration(app_retort)
     assert config.db.connection_str == "psycopg://app:secret@postgres:5432/digital_shop"
     assert config.bot.webhook is not None
     assert config.bot.webhook.url == "https://shop.example.com/webhooks/bots"
 
 
-def test_invalid_section_raises():
+def test_invalid_section_raises(app_retort):
     broken = dict(RAW_CONFIG, postgres=dict(RAW_CONFIG["postgres"], port="nope"))
     raises_exc(
         AggregateLoadError(
@@ -234,30 +238,32 @@ def _deserialize_media_id(data: Optional[Dict[str, Any]]) -> Optional[MediaId]:
     return MediaId(data["file_id"], data["file_unique_id"])
 
 
-framework_retort = Retort(
-    recipe=[
-        dumper(MediaId, _serialize_media_id),
-        loader(MediaId, _deserialize_media_id),
-        # The nested dumper must be called explicitly: adaptix does not
-        # re-dump already-morphed members of a manually built dict
-        dumper(
-            MediaAttachment,
-            lambda m: {
-                "type": m.type,
-                "url": m.url,
-                "path": m.path,
-                "file_id": _serialize_media_id(m.file_id),
-                "use_pipe": m.use_pipe,
-                "kwargs": m.kwargs,
-            },
-        ),
-        dumper(CurrencyPair, lambda pair: f"{pair.source.value}:{pair.target.value}"),
-        loader(CurrencyPair, deserialize_pair),
-    ],
-)
+@pytest.fixture
+def framework_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            dumper(MediaId, _serialize_media_id),
+            loader(MediaId, _deserialize_media_id),
+            # The nested dumper must be called explicitly: adaptix does not
+            # re-dump already-morphed members of a manually built dict
+            dumper(
+                MediaAttachment,
+                lambda m: {
+                    "type": m.type,
+                    "url": m.url,
+                    "path": m.path,
+                    "file_id": _serialize_media_id(m.file_id),
+                    "use_pipe": m.use_pipe,
+                    "kwargs": m.kwargs,
+                },
+            ),
+            dumper(CurrencyPair, lambda pair: f"{pair.source.value}:{pair.target.value}"),
+            loader(CurrencyPair, deserialize_pair),
+        ],
+    )
 
 
-def test_media_attachment_is_dumped_into_plain_dict():
+def test_media_attachment_is_dumped_into_plain_dict(framework_retort):
     dumped = framework_retort.dump(
         MediaAttachment(type="photo", url="https://example.com/1.jpg", file_id=MediaId("file-id", "unique-id")),
         MediaAttachment,
@@ -278,7 +284,7 @@ def test_media_attachment_is_dumped_into_plain_dict():
     )
 
 
-def test_currency_pair_roundtrip_through_string():
+def test_currency_pair_roundtrip_through_string(framework_retort):
     pair = CurrencyPair(source=Currency.USD, target=Currency.RUB)
     assert framework_retort.dump(pair, CurrencyPair) == "USD:RUB"
     assert framework_retort.load("USD:UAH", CurrencyPair) == CurrencyPair(source=Currency.USD, target=Currency.UAH)

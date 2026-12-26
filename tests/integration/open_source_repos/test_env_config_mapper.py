@@ -4,6 +4,7 @@
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
+import pytest
 from tests_helpers import raises_exc, with_cause, with_trail
 
 from adaptix import P, Retort, name_mapping
@@ -45,18 +46,23 @@ def extract_config_map(config_type) -> Dict[str, str]:
     return mapping
 
 
-def create_config_mapper(config_type) -> Retort:
+def create_config_mapper(base_retort, config_type):
     # Non-strict coercion allows string-to-int/bool conversion for env vars
-    return Retort(
-        strict_coercion=False,
+    return base_retort.replace(strict_coercion=False).extend(
         recipe=[
             name_mapping(P[config_type], map=extract_config_map(config_type)),
         ],
     )
 
 
-std_mapper = create_config_mapper(StdConfig)
-server_mapper = create_config_mapper(ServerConfig)
+@pytest.fixture
+def std_mapper(base_retort):
+    return create_config_mapper(base_retort, StdConfig)
+
+
+@pytest.fixture
+def server_mapper(base_retort):
+    return create_config_mapper(base_retort, ServerConfig)
 
 
 def load_config(mapper: Retort, *, dst, **environment: Any):
@@ -81,7 +87,7 @@ SERVER_ENVIRONMENT = {
 }
 
 
-def test_load_config_from_environment():
+def test_load_config_from_environment(std_mapper):
     assert load_config(std_mapper, dst=StdConfig, **ENVIRONMENT) == StdConfig(
         standard_version="c++23",
         compiler="clang++",
@@ -90,7 +96,7 @@ def test_load_config_from_environment():
     )
 
 
-def test_defaults_are_applied_for_missing_variables():
+def test_defaults_are_applied_for_missing_variables(std_mapper):
     assert load_config(
         std_mapper,
         dst=StdConfig,
@@ -99,7 +105,7 @@ def test_defaults_are_applied_for_missing_variables():
     ) == StdConfig(standard_version="c++20", compiler="g++")
 
 
-def test_env_strings_are_coerced_to_typed_values():
+def test_env_strings_are_coerced_to_typed_values(server_mapper):
     assert load_config(server_mapper, dst=ServerConfig, **SERVER_ENVIRONMENT) == ServerConfig(
         host="127.0.0.1",
         port=8080,
@@ -108,7 +114,7 @@ def test_env_strings_are_coerced_to_typed_values():
     )
 
 
-def test_unmapped_variables_are_ignored():
+def test_unmapped_variables_are_ignored(server_mapper):
     assert load_config(server_mapper, dst=ServerConfig, **SERVER_ENVIRONMENT, MCPP_UNKNOWN="x") == ServerConfig(
         host="127.0.0.1",
         port=8080,
@@ -117,7 +123,7 @@ def test_unmapped_variables_are_ignored():
     )
 
 
-def test_load_failure_is_wrapped_into_config_error():
+def test_load_failure_is_wrapped_into_config_error(server_mapper):
     error = raises_exc(
         with_cause(
             ConfigLoadError(

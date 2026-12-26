@@ -2,7 +2,7 @@
 """Adaptation of `tg_gifts_notifier` star-gift persistence.
 
 The notifier keeps a versioned JSON file of Telegram Star gifts in a
-``slots=True, kw_only=True`` dataclass. A bare `Retort()` is used on purpose:
+``slots=True, kw_only=True`` dataclass. A plain `base_retort` is used on purpose:
 adaptix skips unknown keys by default, which lets newer versions drop legacy
 ``sticker_file_id`` keys without any migration code.
 """
@@ -13,7 +13,6 @@ from typing import Any, Dict, List, Optional
 
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import Retort
 from adaptix.load_error import AggregateLoadError, TypeLoadError
 
 
@@ -46,7 +45,8 @@ class StarGiftsFile:
     star_gifts: List[StarGiftData] = field(default_factory=list)
 
 
-GIFTS_RETORT = Retort()
+# The `base_retort` fixture is used on purpose:
+# adaptix skips unknown keys by default.
 
 LEGACY_FILE: Dict[str, Any] = {
     "star_gifts": [
@@ -79,10 +79,10 @@ CURRENT_FILE: Dict[str, Any] = {
 }
 
 
-def test_legacy_file_loads_dropping_unknown_keys():
+def test_legacy_file_loads_dropping_unknown_keys(base_retort):
     # `version` falls back to its default for legacy files without the key,
     # and unknown legacy keys are dropped
-    assert GIFTS_RETORT.load(LEGACY_FILE, StarGiftsFile) == StarGiftsFile(
+    assert base_retort.load(LEGACY_FILE, StarGiftsFile) == StarGiftsFile(
         version=1,
         star_gifts=[
             StarGiftData(
@@ -99,9 +99,9 @@ def test_legacy_file_loads_dropping_unknown_keys():
     )
 
 
-def test_current_file_roundtrip():
-    gifts_file = GIFTS_RETORT.load(CURRENT_FILE, StarGiftsFile)
-    dumped = GIFTS_RETORT.dump(gifts_file, StarGiftsFile)
+def test_current_file_roundtrip(base_retort):
+    gifts_file = base_retort.load(CURRENT_FILE, StarGiftsFile)
+    dumped = base_retort.dump(gifts_file, StarGiftsFile)
     # The dump carries all fields (no omit_default), and legacy keys are dropped
     expected: Dict[str, Any] = {
         "version": 1,
@@ -110,7 +110,7 @@ def test_current_file_roundtrip():
     assert dumped == expected
 
 
-def test_defaults_fill_optional_fields():
+def test_defaults_fill_optional_fields(base_retort):
     minimal = {
         "star_gifts": [
             {
@@ -125,7 +125,7 @@ def test_defaults_fill_optional_fields():
         ],
     }
     # All the optional fields and defaults are filled in
-    assert GIFTS_RETORT.load(minimal, StarGiftsFile) == StarGiftsFile(
+    assert base_retort.load(minimal, StarGiftsFile) == StarGiftsFile(
         star_gifts=[
             StarGiftData(
                 id=2,
@@ -140,12 +140,12 @@ def test_defaults_fill_optional_fields():
     )
 
 
-def test_empty_file_gets_empty_list():
-    gifts_file = GIFTS_RETORT.load({}, StarGiftsFile)
+def test_empty_file_gets_empty_list(base_retort):
+    gifts_file = base_retort.load({}, StarGiftsFile)
     assert gifts_file.star_gifts == []
 
 
-def test_wrong_field_type_raises():
+def test_wrong_field_type_raises(base_retort):
     broken = {
         "star_gifts": [
             {
@@ -180,5 +180,5 @@ def test_wrong_field_type_raises():
                 ),
             ],
         ),
-        lambda: GIFTS_RETORT.load(broken, StarGiftsFile),
+        lambda: base_retort.load(broken, StarGiftsFile),
     )

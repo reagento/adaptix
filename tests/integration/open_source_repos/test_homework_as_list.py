@@ -4,7 +4,9 @@
 # to that wire format.
 from dataclasses import dataclass
 
-from adaptix import Retort, dumper, loader, name_mapping
+import pytest
+
+from adaptix import dumper, loader, name_mapping
 
 
 @dataclass
@@ -22,29 +24,34 @@ class Lesson:
 
 
 # The generic retort for the new JSON API
-lesson_retort = Retort(strict_coercion=False)
+@pytest.fixture
+def lesson_retort(base_retort):
+    return base_retort.replace(strict_coercion=False)
+
 
 # The legacy retort: models travel as lists, booleans as 1/0
-home_task_to_list_retort = Retort(
-    recipe=[
-        loader(
-            bool,
-            lambda x: bool(x),
-        ),
-        dumper(
-            bool,
-            lambda x: 1 if x is True else 0,
-        ),
-        name_mapping(
-            HomeTask,
-            as_list=True,
-        ),
-        name_mapping(
-            Lesson,
-            as_list=True,
-        ),
-    ],
-)
+@pytest.fixture
+def home_task_to_list_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            loader(
+                bool,
+                lambda x: bool(x),
+            ),
+            dumper(
+                bool,
+                lambda x: 1 if x is True else 0,
+            ),
+            name_mapping(
+                HomeTask,
+                as_list=True,
+            ),
+            name_mapping(
+                Lesson,
+                as_list=True,
+            ),
+        ],
+    )
 
 
 LEGACY_PAYLOAD = [
@@ -66,7 +73,7 @@ LEGACY_LESSON_PAYLOAD = [
 ]
 
 
-def test_load_home_task_from_list():
+def test_load_home_task_from_list(home_task_to_list_retort):
     home_task = home_task_to_list_retort.load(LEGACY_PAYLOAD, HomeTask)
     assert home_task == HomeTask(
         title="Algebra",
@@ -75,7 +82,7 @@ def test_load_home_task_from_list():
     )
 
 
-def test_load_home_task_with_numeric_bool():
+def test_load_home_task_with_numeric_bool(home_task_to_list_retort):
     assert home_task_to_list_retort.load(["Physics", "Measure the period", 0], HomeTask) == HomeTask(
         title="Physics",
         description="Measure the period",
@@ -83,14 +90,14 @@ def test_load_home_task_with_numeric_bool():
     )
 
 
-def test_dump_home_task_as_list_with_numeric_bool():
+def test_dump_home_task_as_list_with_numeric_bool(home_task_to_list_retort):
     dumped = home_task_to_list_retort.dump(
         HomeTask(title="Physics", description="Measure the period", is_done=False),
     )
     assert dumped == ["Physics", "Measure the period", 0]
 
 
-def test_legacy_home_task_roundtrip():
+def test_legacy_home_task_roundtrip(home_task_to_list_retort):
     home_task = HomeTask(title="Algebra", description="Solve", is_done=True)
     assert (
         home_task_to_list_retort.load(
@@ -101,7 +108,7 @@ def test_legacy_home_task_roundtrip():
     )
 
 
-def test_nested_legacy_lesson():
+def test_nested_legacy_lesson(home_task_to_list_retort):
     assert home_task_to_list_retort.load(LEGACY_LESSON_PAYLOAD, Lesson) == Lesson(
         name="Math",
         room="101",
@@ -109,7 +116,7 @@ def test_nested_legacy_lesson():
     )
 
 
-def test_new_api_payload_uses_default_retort():
+def test_new_api_payload_uses_default_retort(lesson_retort):
     home_task = lesson_retort.load(NEW_API_PAYLOAD, HomeTask)
     assert home_task.is_done is True
     dumped = lesson_retort.dump(home_task)

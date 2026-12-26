@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Annotated, Any, Dict, Optional, TypeAlias, TypeVar, Union
 
+import pytest
+
 from adaptix import Chain, Omittable, Omitted, P, Provider, Retort, as_sentinel, dumper, loader, name_mapping
 from adaptix._internal.common import TypeHint
 from adaptix._internal.morphing.generic_provider import TypeHintTagsUnwrappingProvider
@@ -141,8 +143,8 @@ def has_tag_provider(pred, tag: str, value: Any) -> Provider:
     )
 
 
-def create_retort() -> Retort:
-    return Retort(
+def create_retort(base_retort) -> Retort:
+    return base_retort.extend(
         recipe=[
             has_tag_provider(MessageCreated, "update_type", UpdateType.MESSAGE_CREATED),
             has_tag_provider(MessageEdited, "update_type", UpdateType.MESSAGE_EDITED),
@@ -162,7 +164,10 @@ def create_retort() -> Retort:
     )
 
 
-retort = create_retort()
+@pytest.fixture
+def retort(base_retort):
+    return create_retort(base_retort)
+
 
 MESSAGE_CREATED_DATA = {
     "update_type": "message_created",
@@ -179,7 +184,7 @@ MESSAGE_EDITED_DATA = {
 }
 
 
-def test_load_typed_update_by_tag():
+def test_load_typed_update_by_tag(retort):
     assert retort.load(MESSAGE_CREATED_DATA, MaxoUpdate) == MessageCreated(
         message_id=42,
         body="Hello!",
@@ -187,13 +192,13 @@ def test_load_typed_update_by_tag():
     )
 
 
-def test_load_all_update_kinds():
+def test_load_all_update_kinds(retort):
     assert isinstance(retort.load(MESSAGE_CREATED_DATA, MaxoUpdate), MessageCreated)
     assert isinstance(retort.load(MESSAGE_EDITED_DATA, MaxoUpdate), MessageEdited)
     assert isinstance(retort.load({"update_type": "bot_started"}, MaxoUpdate), BotStarted)
 
 
-def test_dump_update_adds_tag():
+def test_dump_update_adds_tag(retort):
     update = MessageCreated(42, "Hello!", datetime(2024, 6, 2, 7, 46, 40, 123000, tzinfo=timezone.utc))
     dumped = retort.dump(update, MessageCreated)
     assert dumped["update_type"] == "message_created"
@@ -209,13 +214,13 @@ def test_datetime_loader_clamps_out_of_range_values():
     assert _load_datetime(0) == datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
-def test_roundtrip_of_typed_updates():
+def test_roundtrip_of_typed_updates(retort):
     moment = datetime(2024, 6, 2, 7, 46, 45, tzinfo=timezone.utc)
     update = MessageCreated(42, "Hello!", moment)
     assert retort.load(retort.dump(update, MessageCreated), MaxoUpdate) == update
 
 
-def test_query_boolean_dumped_as_string():
+def test_query_boolean_dumped_as_string(retort):
     dumped = retort.dump(SendMessage(chat_id=1, text="hi", disable_notifications=True), SendMessage)
     assert dumped["disable_notifications"] == "true"
     dumped = retort.dump(SendMessage(chat_id=1, text="hi", disable_notifications=False), SendMessage)
@@ -225,7 +230,7 @@ def test_query_boolean_dumped_as_string():
     assert dumped["disable_notifications"] is None
 
 
-def test_query_annotated_boolean_dumped_as_string():
+def test_query_annotated_boolean_dumped_as_string(retort):
     # the `for_marker` dumper only fires on fields annotated with the query marker
     assert retort.dump(SendMessage(chat_id=1, text="hi", disable_notification=True), SendMessage) == {
         "chat_id": 1,
@@ -256,15 +261,18 @@ def test_query_annotated_boolean_dumped_as_string():
 # (the project supports 3.10).
 TypesWithDefaults = Union[SendMessage, MessageCreated]
 
-defaults_retort = Retort(
-    recipe=[
-        # the default is set for every method type from the disjunction
-        dumper(P[SendMessage] | P[MessageCreated], _set_method_defaults, chain=Chain.FIRST),
-    ],
-)
+
+@pytest.fixture
+def defaults_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            # the default is set for every method type from the disjunction
+            dumper(P[SendMessage] | P[MessageCreated], _set_method_defaults, chain=Chain.FIRST),
+        ],
+    )
 
 
-def test_method_defaults_are_set_for_every_type_in_disjunction():
+def test_method_defaults_are_set_for_every_type_in_disjunction(defaults_retort):
     # the disjunction predicate matches every member of the union:
     # the dumper fills the default for `SendMessage`
     assert defaults_retort.dump(SendMessage(chat_id=1, text="hi"), SendMessage) == {
@@ -309,36 +317,38 @@ def _omit_none_query_values(method: Any) -> Any:
     return replace(method, **replacements)
 
 
-sentinel_retort = Retort(
-    recipe=[
-        # method markers arrive as `Annotated` hints the builtin machinery
-        # keeps for the loc stack; unwrapping them lets the field dumper run
-        TypeHintTagsUnwrappingProvider(),
-        as_sentinel(Omitted),
-        name_mapping(omit_default=True),
-        dumper(OriginSubclassLSC(GetUpdatesMethod), _omit_none_query_values, chain=Chain.FIRST),
-    ],
-)
+@pytest.fixture
+def sentinel_retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            # method markers arrive as `Annotated` hints the builtin machinery
+            # keeps for the loc stack; unwrapping them lets the field dumper run
+            TypeHintTagsUnwrappingProvider(),
+            as_sentinel(Omitted),
+            name_mapping(omit_default=True),
+            dumper(OriginSubclassLSC(GetUpdatesMethod), _omit_none_query_values, chain=Chain.FIRST),
+        ],
+    )
 
 
-def test_omittable_defaults_are_dropped_from_request():
+def test_omittable_defaults_are_dropped_from_request(sentinel_retort):
     # every field keeps its sentinel default, so the query string is empty
     assert sentinel_retort.dump(GetUpdatesMethod(), GetUpdatesMethod) == {}
 
 
-def test_none_query_value_is_replaced_with_sentinel():
+def test_none_query_value_is_replaced_with_sentinel(sentinel_retort):
     # `types=None` is replaced by the method dumper and dropped by the sieve;
     # the unmarked `timeout` keeps its value
     dumped = sentinel_retort.dump(GetUpdatesMethod(timeout=30, types=None), GetUpdatesMethod)
     assert dumped == {"timeout": 30}
 
 
-def test_set_query_value_survives_omission():
+def test_set_query_value_survives_omission(sentinel_retort):
     dumped = sentinel_retort.dump(GetUpdatesMethod(types="a"), GetUpdatesMethod)
     assert dumped == {"types": "a"}
 
 
-def test_omittable_field_loads_from_empty_payload():
+def test_omittable_field_loads_from_empty_payload(sentinel_retort):
     # missing optional parameters load as the sentinel, not as `None`:
     # the caller can distinguish "not provided" from "provided as null"
     assert sentinel_retort.load({}, GetUpdatesMethod) == GetUpdatesMethod()

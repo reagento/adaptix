@@ -12,7 +12,6 @@ from typing import Dict
 
 from tests_helpers import raises_exc
 
-from adaptix import Retort
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
@@ -131,12 +130,12 @@ TOML_LIKE: Dict = {
 }
 
 
-def load_config(data: Dict) -> Config:
-    return Retort().load(data, Config)
+def load_config(base_retort, data: Dict) -> Config:
+    return base_retort.load(data, Config)
 
 
-def test_deeply_nested_tree_is_loaded():
-    assert load_config(TOML_LIKE) == Config(
+def test_deeply_nested_tree_is_loaded(base_retort):
+    assert load_config(base_retort, TOML_LIKE) == Config(
         world=WorldConfig(width=100, height=80),
         entity=EntityConfig(
             herbivore=HerbivoreConfig(nutritional_quality=5),
@@ -163,26 +162,26 @@ def test_deeply_nested_tree_is_loaded():
     )
 
 
-def test_unannotated_class_attributes_are_not_fields():
+def test_unannotated_class_attributes_are_not_fields(base_retort):
     # hp/speed/visual_radius are plain class attributes, only the annotated
     # nutritional_quality ends up as a field value
-    assert load_config(TOML_LIKE).entity.herbivore == HerbivoreConfig(nutritional_quality=5)
+    assert load_config(base_retort, TOML_LIKE).entity.herbivore == HerbivoreConfig(nutritional_quality=5)
     assert HerbivoreConfig.hp == 100  # class attribute stays untouched
 
 
-def test_missing_nested_section_raises():
+def test_missing_nested_section_raises(base_retort):
     broken = {k: v for k, v in TOML_LIKE.items() if k != "starve"}
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{Config.__module__}.Config'>",
             [NoRequiredFieldsLoadError({"starve"}, broken)],
         ),
-        lambda: load_config(broken),
+        lambda: load_config(base_retort, broken),
     )
 
 
-def test_roundtrip_dump_keeps_numeric_values():
-    config = load_config(TOML_LIKE)
-    dumped = Retort().dump(config, Config)
+def test_roundtrip_dump_keeps_numeric_values(base_retort):
+    config = load_config(base_retort, TOML_LIKE)
+    dumped = base_retort.dump(config, Config)
     assert dumped["spawn"]["init"]["herbivore"] == 50
     assert dumped["entity"]["herbivore"] == {"nutritional_quality": 5}

@@ -6,10 +6,11 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, NewType, Optional
 
+import pytest
 from tests_helpers import raises_exc, with_trail
 from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import Chain, P, Retort, as_is_loader, loader, name_mapping
+from adaptix import Chain, P, as_is_loader, loader, name_mapping
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix.conversion import allow_unlinked_optional, get_converter, link, link_constant, link_function
 
@@ -59,59 +60,61 @@ class LegacyDto:
     description: Optional[str] = None
 
 
-retort = Retort(
-    recipe=[
-        # Models can be loaded not only from dicts, but from any mapping-like object
-        loader(PeerOptions, ObjMapping, Chain.FIRST),
-        loader(GlobalOptions, ObjMapping, Chain.FIRST),
-        # `ASN` is a NewType, so it needs an explicit loader
-        loader(ASN, ASN),
-        # Objects that are already in the target shape pass through untouched
-        as_is_loader(Peer),
-        name_mapping(
-            PeerOptions,
-            map={
-                "local_as": "asnum",
-            },
-        ),
-    ],
-)
+@pytest.fixture
+def retort(base_retort):
+    return base_retort.extend(
+        recipe=[
+            # Models can be loaded not only from dicts, but from any mapping-like object
+            loader(PeerOptions, ObjMapping, Chain.FIRST),
+            loader(GlobalOptions, ObjMapping, Chain.FIRST),
+            # `ASN` is a NewType, so it needs an explicit loader
+            loader(ASN, ASN),
+            # Objects that are already in the target shape pass through untouched
+            as_is_loader(Peer),
+            name_mapping(
+                PeerOptions,
+                map={
+                    "local_as": "asnum",
+                },
+            ),
+        ],
+    )
 
 
-def test_load_model_from_object_with_field_map():
+def test_load_model_from_object_with_field_map(retort):
     assert retort.load(LegacyDto(asnum=64512, description="peer-1"), PeerOptions) == PeerOptions(
         local_as=ASN(64512),
         description="peer-1",
     )
 
 
-def test_load_model_from_duck_typed_object():
+def test_load_model_from_duck_typed_object(retort):
     assert retort.load(LegacyDto(asnum=64513, description="peer-2"), PeerOptions) == PeerOptions(
         local_as=ASN(64513),
         description="peer-2",
     )
 
 
-def test_optional_fields_use_mapping_get():
+def test_optional_fields_use_mapping_get(retort):
     options = retort.load(LegacyDto(asnum=64514), PeerOptions)
     assert options.description is None
 
 
-def test_load_global_options():
+def test_load_global_options(retort):
     assert retort.load(SimpleNamespace(as_number=65000, router_id="10.0.0.1"), GlobalOptions) == GlobalOptions(
         as_number=ASN(65000),
         router_id="10.0.0.1",
     )
 
 
-def test_as_is_loader_passes_objects_through():
+def test_as_is_loader_passes_objects_through(retort):
     options = PeerOptions(local_as=ASN(1))
     peer = Peer(addr="10.0.0.2", options=options)
     # The same object is returned without a copy
     assert retort.load(peer, Peer) is peer
 
 
-def test_invalid_field_produces_error():
+def test_invalid_field_produces_error(retort):
     # The custom mapping loader raises a plain exception group, not AggregateLoadError
     # The `AttributeError` message is built from the real object type, because
     # CPython and PyPy name it differently (`'types.SimpleNamespace'` vs `'SimpleNamespace'`)

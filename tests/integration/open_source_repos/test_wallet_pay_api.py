@@ -14,9 +14,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+import pytest
 from tests_helpers import raises_exc, with_trail
 
-from adaptix import P, Retort, loader, name_mapping
+from adaptix import P, loader, name_mapping
 from adaptix.load_error import AggregateLoadError, BadVariantLoadError
 
 
@@ -92,8 +93,8 @@ WEBHOOK_BODY = [
 ]
 
 
-def build_retort() -> Retort:
-    return Retort(
+def build_retort(base_retort):
+    return base_retort.extend(
         recipe=[
             name_mapping(
                 UpdatePayload,
@@ -111,8 +112,13 @@ def build_retort() -> Retort:
     )
 
 
-def test_webhook_list_is_loaded():
-    updates = build_retort().load(WEBHOOK_BODY, List[Update])
+@pytest.fixture
+def webhook_retort(base_retort):
+    return build_retort(base_retort)
+
+
+def test_webhook_list_is_loaded(webhook_retort):
+    updates = webhook_retort.load(WEBHOOK_BODY, List[Update])
     assert updates == [
         Update(
             event_date_time=datetime(2024, 3, 1, 10, 20, 30, tzinfo=timezone.utc),
@@ -132,7 +138,7 @@ def test_webhook_list_is_loaded():
     ]
 
 
-def test_optional_fields_stay_none():
+def test_optional_fields_stay_none(webhook_retort):
     body = [
         {
             "eventDateTime": "2024-03-01T10:20:30Z",
@@ -147,7 +153,7 @@ def test_optional_fields_stay_none():
             },
         },
     ]
-    assert build_retort().load(body, List[Update]) == [
+    assert webhook_retort.load(body, List[Update]) == [
         Update(
             event_date_time=datetime(2024, 3, 1, 10, 20, 30, tzinfo=timezone.utc),
             event_id=1,
@@ -163,12 +169,12 @@ def test_optional_fields_stay_none():
     ]
 
 
-def test_datetime_is_parsed_with_timezone():
-    update = build_retort().load(WEBHOOK_BODY, List[Update])[0]
+def test_datetime_is_parsed_with_timezone(webhook_retort):
+    update = webhook_retort.load(WEBHOOK_BODY, List[Update])[0]
     assert update.payload.order_completed_date_time == datetime(2024, 3, 1, 10, 19, 59, tzinfo=timezone.utc)
 
 
-def test_unknown_enum_member_produces_load_error():
+def test_unknown_enum_member_produces_load_error(webhook_retort):
     body = [
         {
             "eventDateTime": "2024-03-01T10:20:30Z",
@@ -201,18 +207,18 @@ def test_unknown_enum_member_produces_load_error():
                 ),
             ],
         ),
-        lambda: build_retort().load(body, List[Update]),
+        lambda: webhook_retort.load(body, List[Update]),
     )
 
 
-def test_request_is_dumped_back_to_json():
+def test_request_is_dumped_back_to_json(base_retort):
     @dataclass
     class ConfirmPayment:
         merchant_id: int
         order_number: str
         api_key: str
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[
             name_mapping(
                 ConfirmPayment,
@@ -225,7 +231,7 @@ def test_request_is_dumped_back_to_json():
     assert dumped == {"merchantId": 123, "orderNumber": "abc", "apiKey": "secret"}
 
 
-def test_order_amount_response_with_field_loader():
+def test_order_amount_response_with_field_loader(base_retort):
     @dataclass
     class OrderAmount:
         total_amount: int
@@ -236,14 +242,14 @@ def test_order_amount_response_with_field_loader():
         message: Optional[str] = None
         data: Optional[OrderAmount] = None
 
-    retort = Retort(recipe=[loader(P[OrderAmount].total_amount, lambda value: int(value))])
+    retort = base_retort.extend(recipe=[loader(P[OrderAmount].total_amount, lambda value: int(value))])
     assert retort.load({"status": "SUCCESS", "data": {"total_amount": 42}}, GetOrderAmount) == GetOrderAmount(
         status="SUCCESS",
         data=OrderAmount(total_amount=42),
     )
 
 
-def test_shared_client_retort_skips_private_fields_and_renames_with():
+def test_shared_client_retort_skips_private_fields_and_renames_with(base_retort):
     # the client session builds one retort for all types:
     # private fields are never dumped, and the reserved `with` field is renamed
     @dataclass
@@ -252,7 +258,7 @@ def test_shared_client_retort_skips_private_fields_and_renames_with():
         _with: Optional[str] = None  # `with` is a reserved word in the API
         _internal_token: Optional[str] = None
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[
             name_mapping(skip="__.*"),
             name_mapping(map={"_with": "with"}),
@@ -262,7 +268,7 @@ def test_shared_client_retort_skips_private_fields_and_renames_with():
     assert retort.dump(request, TransferRequest) == {"merchant_id": 123, "with": "recipient"}
 
 
-def test_nested_response_is_assembled_through_cascading_from_json():
+def test_nested_response_is_assembled_through_cascading_from_json(base_retort):
     # every response type has its own retort in `from_json`,
     # the outer response delegates the nested model to the inner one
     @dataclass
@@ -271,8 +277,8 @@ def test_nested_response_is_assembled_through_cascading_from_json():
         amount: int
 
         @classmethod
-        def from_json(cls, data: Dict[str, Any]) -> "OrderPreview":
-            return Retort(recipe=[loader(P[OrderPreview].id, lambda value: str(value))]).load(data, cls)
+        def from_json(cls, data: Dict[str, Any], retort) -> "OrderPreview":
+            return retort.extend(recipe=[loader(P[OrderPreview].id, lambda value: str(value))]).load(data, cls)
 
     @dataclass
     class GetPreviewResponse:
@@ -280,12 +286,12 @@ def test_nested_response_is_assembled_through_cascading_from_json():
         result: Optional[OrderPreview] = field(default=None)
 
         @classmethod
-        def from_json(cls, data: Dict[str, Any]) -> "GetPreviewResponse":
-            return Retort(
+        def from_json(cls, data: Dict[str, Any], retort) -> "GetPreviewResponse":
+            return retort.extend(
                 recipe=[
                     loader(
                         P[GetPreviewResponse].result,
-                        lambda value: OrderPreview.from_json(value) if value else None,
+                        lambda value: OrderPreview.from_json(value, retort) if value else None,
                     ),
                 ],
             ).load(data, cls)
@@ -293,9 +299,12 @@ def test_nested_response_is_assembled_through_cascading_from_json():
     # the nested model's field loader (int id to str) runs through the cascade
     assert GetPreviewResponse.from_json(
         {"success": True, "result": {"id": 123456, "amount": 500}},
+        base_retort,
     ) == GetPreviewResponse(
         success=True,
         result=OrderPreview(id="123456", amount=500),
     )
     # a null nested model stays null
-    assert GetPreviewResponse.from_json({"success": True, "result": None}) == GetPreviewResponse(success=True)
+    assert GetPreviewResponse.from_json({"success": True, "result": None}, base_retort) == GetPreviewResponse(
+        success=True,
+    )

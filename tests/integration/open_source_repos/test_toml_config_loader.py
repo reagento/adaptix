@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Optional
 
 from tests_helpers import raises_exc
 
-from adaptix import Retort
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
 
@@ -86,14 +85,14 @@ def read_toml(text: str) -> Dict[str, Any]:
     return result
 
 
-def load_config(config_type, data: Dict[str, Any], config_scope: Optional[str] = None):
+def load_config(base_retort, config_type, data: Dict[str, Any], config_scope: Optional[str] = None):
     if config_scope is not None:
         data = data[config_scope]
-    return Retort().load(data, config_type)
+    return base_retort.load(data, config_type)
 
 
-def test_load_full_toml_config():
-    assert load_config(AppConfig, read_toml(TOML_TEXT)) == AppConfig(
+def test_load_full_toml_config(base_retort):
+    assert load_config(base_retort, AppConfig, read_toml(TOML_TEXT)) == AppConfig(
         database=DatabaseConfig(dsn="postgresql://user:pass@localhost:5432/users", echo=True),
         redis=RedisConfig(url="redis://localhost:6379", db_index=2),
         jwt=JwtConfig(secret_key="super-secret", access_token_ttl=1800),  # noqa: S106 - test fixture
@@ -101,8 +100,9 @@ def test_load_full_toml_config():
     )
 
 
-def test_defaults_are_applied():
+def test_defaults_are_applied(base_retort):
     assert load_config(
+        base_retort,
         AppConfig,
         {
             "database": {"dsn": "sqlite:///db"},
@@ -116,19 +116,19 @@ def test_defaults_are_applied():
     )
 
 
-def test_load_single_section_by_scope():
+def test_load_single_section_by_scope(base_retort):
     data = read_toml(TOML_TEXT)
-    assert load_config(JwtConfig, data, config_scope="jwt") == JwtConfig(
+    assert load_config(base_retort, JwtConfig, data, config_scope="jwt") == JwtConfig(
         secret_key="super-secret",  # noqa: S106 - test fixture
         access_token_ttl=1800,
     )
 
 
-def test_missing_required_field_raises():
+def test_missing_required_field_raises(base_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{JwtConfig.__module__}.JwtConfig'>",
             [NoRequiredFieldsLoadError({"secret_key"}, {})],
         ),
-        lambda: load_config(JwtConfig, {}),
+        lambda: load_config(base_retort, JwtConfig, {}),
     )
