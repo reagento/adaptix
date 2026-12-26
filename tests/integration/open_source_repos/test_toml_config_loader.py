@@ -85,14 +85,14 @@ def read_toml(text: str) -> Dict[str, Any]:
     return result
 
 
-def load_config(base_retort, config_type, data: Dict[str, Any], config_scope: Optional[str] = None):
+def load_config(default_retort, config_type, data: Dict[str, Any], config_scope: Optional[str] = None):
     if config_scope is not None:
         data = data[config_scope]
-    return base_retort.load(data, config_type)
+    return default_retort.load(data, config_type)
 
 
-def test_load_full_toml_config(base_retort):
-    assert load_config(base_retort, AppConfig, read_toml(TOML_TEXT)) == AppConfig(
+def test_load_full_toml_config(default_retort):
+    assert load_config(default_retort, AppConfig, read_toml(TOML_TEXT)) == AppConfig(
         database=DatabaseConfig(dsn="postgresql://user:pass@localhost:5432/users", echo=True),
         redis=RedisConfig(url="redis://localhost:6379", db_index=2),
         jwt=JwtConfig(secret_key="super-secret", access_token_ttl=1800),  # noqa: S106 - test fixture
@@ -100,9 +100,9 @@ def test_load_full_toml_config(base_retort):
     )
 
 
-def test_defaults_are_applied(base_retort):
+def test_defaults_are_applied(default_retort):
     assert load_config(
-        base_retort,
+        default_retort,
         AppConfig,
         {
             "database": {"dsn": "sqlite:///db"},
@@ -116,19 +116,19 @@ def test_defaults_are_applied(base_retort):
     )
 
 
-def test_load_single_section_by_scope(base_retort):
+def test_load_single_section_by_scope(default_retort):
     data = read_toml(TOML_TEXT)
-    assert load_config(base_retort, JwtConfig, data, config_scope="jwt") == JwtConfig(
+    assert load_config(default_retort, JwtConfig, data, config_scope="jwt") == JwtConfig(
         secret_key="super-secret",  # noqa: S106 - test fixture
         access_token_ttl=1800,
     )
 
 
-def test_missing_required_field_raises(base_retort):
+def test_missing_required_field_raises(default_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{JwtConfig.__module__}.JwtConfig'>",
             [NoRequiredFieldsLoadError({"secret_key"}, {})],
         ),
-        lambda: load_config(base_retort, JwtConfig, {}),
+        lambda: load_config(default_retort, JwtConfig, {}),
     )

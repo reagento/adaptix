@@ -112,14 +112,14 @@ class PlanNodeDTO:
 # The API sends enum values as strings and may send `null` for
 # optional integers, so coercion is relaxed
 @pytest.fixture
-def client_retort(base_retort):
-    return base_retort.replace(strict_coercion=False)
+def client_retort(default_retort):
+    return default_retort.replace(strict_coercion=False)
 
 
 # JSON-RPC style API with camelCase field names
 @pytest.fixture
-def json_rpc_retort(base_retort):
-    return base_retort.replace(strict_coercion=False).extend(
+def json_rpc_retort(default_retort):
+    return default_retort.replace(strict_coercion=False).extend(
         recipe=[
             name_mapping(name_style=NameStyle.CAMEL),
         ],

@@ -25,14 +25,14 @@ class Lesson:
 
 # The generic retort for the new JSON API
 @pytest.fixture
-def lesson_retort(base_retort):
-    return base_retort.replace(strict_coercion=False)
+def lesson_retort(default_retort):
+    return default_retort.replace(strict_coercion=False)
 
 
 # The legacy retort: models travel as lists, booleans as 1/0
 @pytest.fixture
-def home_task_to_list_retort(base_retort):
-    return base_retort.extend(
+def home_task_to_list_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             loader(
                 bool,

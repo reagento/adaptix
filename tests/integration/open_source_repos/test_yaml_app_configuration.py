@@ -80,8 +80,8 @@ class Configuration:
 # The application builds one retort with relaxed coercion and reuses it
 # for every configuration section
 @pytest.fixture
-def app_retort(base_retort):
-    return base_retort.replace(strict_coercion=False)
+def app_retort(default_retort):
+    return default_retort.replace(strict_coercion=False)
 
 
 RAW_CONFIG = {
@@ -239,8 +239,8 @@ def _deserialize_media_id(data: Optional[Dict[str, Any]]) -> Optional[MediaId]:
 
 
 @pytest.fixture
-def framework_retort(base_retort):
-    return base_retort.extend(
+def framework_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             dumper(MediaId, _serialize_media_id),
             loader(MediaId, _deserialize_media_id),

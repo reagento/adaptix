@@ -16,8 +16,8 @@ from adaptix.conversion import coercer, get_converter
 # Retort that converts `UUID` to string and `datetime` to ISO format.
 # In the original project it also feeds an outbox message serialization.
 @pytest.fixture
-def event_retort(base_retort):
-    return base_retort.extend(
+def event_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             dumper(UUID, str),
             dumper(datetime, lambda dt: dt.isoformat()),

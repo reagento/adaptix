@@ -41,14 +41,14 @@ RAW_TASK = {
 }
 
 
-def load_model(base_retort, obj: Any, target_type, retort_recipe=None):
+def load_model(default_retort, obj: Any, target_type, retort_recipe=None):
     """Generic model factory: `retort.load(obj, target_type)` with an optional recipe"""
-    retort = base_retort if retort_recipe is None else base_retort.extend(recipe=retort_recipe)
+    retort = default_retort if retort_recipe is None else default_retort.extend(recipe=retort_recipe)
     return retort.load(obj, target_type)
 
 
-def test_generic_dict_loading_into_dataclass(base_retort):
-    assert load_model(base_retort, RAW_TASK, TaskModel) == TaskModel(
+def test_generic_dict_loading_into_dataclass(default_retort):
+    assert load_model(default_retort, RAW_TASK, TaskModel) == TaskModel(
         id=1,
         title="Write tests",
         priority=Priority.HIGH,
@@ -57,23 +57,23 @@ def test_generic_dict_loading_into_dataclass(base_retort):
     )
 
 
-def test_generic_factory_is_reusable_for_different_targets(base_retort):
+def test_generic_factory_is_reusable_for_different_targets(default_retort):
     @dataclass
     class Point:
         x: int
         y: int
 
-    point = load_model(base_retort, {"x": 1, "y": 2}, Point)
+    point = load_model(default_retort, {"x": 1, "y": 2}, Point)
     assert point == Point(1, 2)
 
 
-def test_factory_accepts_custom_recipe(base_retort):
+def test_factory_accepts_custom_recipe(default_retort):
     @dataclass
     class Slug:
         value: str
 
     slug = load_model(
-        base_retort,
+        default_retort,
         {"value": "Hello World"},
         Slug,
         retort_recipe=[loader(P[Slug].value, lambda value: value.lower().replace(" ", "-"))],
@@ -90,7 +90,7 @@ task_to_summary = get_converter(
 )
 
 
-def test_get_converter_between_model_classes(base_retort):
-    task = load_model(base_retort, RAW_TASK, TaskModel)
+def test_get_converter_between_model_classes(default_retort):
+    task = load_model(default_retort, RAW_TASK, TaskModel)
     summary = task_to_summary(task)
     assert summary == TaskSummary(id=1, title="Write tests", is_urgent=True)

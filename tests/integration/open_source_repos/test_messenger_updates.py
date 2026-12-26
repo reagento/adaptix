@@ -143,8 +143,8 @@ def has_tag_provider(pred, tag: str, value: Any) -> Provider:
     )
 
 
-def create_retort(base_retort) -> Retort:
-    return base_retort.extend(
+def create_retort(default_retort) -> Retort:
+    return default_retort.extend(
         recipe=[
             has_tag_provider(MessageCreated, "update_type", UpdateType.MESSAGE_CREATED),
             has_tag_provider(MessageEdited, "update_type", UpdateType.MESSAGE_EDITED),
@@ -165,8 +165,8 @@ def create_retort(base_retort) -> Retort:
 
 
 @pytest.fixture
-def retort(base_retort):
-    return create_retort(base_retort)
+def retort(default_retort):
+    return create_retort(default_retort)
 
 
 MESSAGE_CREATED_DATA = {
@@ -263,8 +263,8 @@ TypesWithDefaults = Union[SendMessage, MessageCreated]
 
 
 @pytest.fixture
-def defaults_retort(base_retort):
-    return base_retort.extend(
+def defaults_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             # the default is set for every method type from the disjunction
             dumper(P[SendMessage] | P[MessageCreated], _set_method_defaults, chain=Chain.FIRST),
@@ -318,8 +318,8 @@ def _omit_none_query_values(method: Any) -> Any:
 
 
 @pytest.fixture
-def sentinel_retort(base_retort):
-    return base_retort.extend(
+def sentinel_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             # method markers arrive as `Annotated` hints the builtin machinery
             # keeps for the loc stack; unwrapping them lets the field dumper run

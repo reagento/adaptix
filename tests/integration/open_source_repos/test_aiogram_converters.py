@@ -92,8 +92,8 @@ chat_tg_to_dto = get_converter(
 
 
 @pytest.fixture
-def config_retort(base_retort):
-    return base_retort.extend(recipe=[name_mapping(name_style=NameStyle.LOWER_KEBAB)])
+def config_retort(default_retort):
+    return default_retort.extend(recipe=[name_mapping(name_style=NameStyle.LOWER_KEBAB)])
 
 
 @impl_converter(recipe=[link_function(lambda config, paths: config.db, P[Config].db)])

@@ -163,8 +163,8 @@ def resolve_has_conflicts(raw: Union[bool, str, None]) -> bool:  # noqa: FBT001
 
 
 @pytest.fixture
-def retort(base_retort):
-    return base_retort.extend(
+def retort(default_retort):
+    return default_retort.extend(
         recipe=[
             # Webhook payloads contain many service fields that the model does not need.
             # `extra_in="extra"` collects them into an `extra` field, so the model
@@ -560,8 +560,8 @@ class MergeRequestSummary:
 
 
 @pytest.fixture
-def gitlab_retort(base_retort):
-    return base_retort.extend(
+def gitlab_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             name_mapping(
                 MergeRequestSummary,

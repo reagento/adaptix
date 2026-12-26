@@ -46,9 +46,9 @@ def extract_config_map(config_type) -> Dict[str, str]:
     return mapping
 
 
-def create_config_mapper(base_retort, config_type):
+def create_config_mapper(default_retort, config_type):
     # Non-strict coercion allows string-to-int/bool conversion for env vars
-    return base_retort.replace(strict_coercion=False).extend(
+    return default_retort.replace(strict_coercion=False).extend(
         recipe=[
             name_mapping(P[config_type], map=extract_config_map(config_type)),
         ],
@@ -56,13 +56,13 @@ def create_config_mapper(base_retort, config_type):
 
 
 @pytest.fixture
-def std_mapper(base_retort):
-    return create_config_mapper(base_retort, StdConfig)
+def std_mapper(default_retort):
+    return create_config_mapper(default_retort, StdConfig)
 
 
 @pytest.fixture
-def server_mapper(base_retort):
-    return create_config_mapper(base_retort, ServerConfig)
+def server_mapper(default_retort):
+    return create_config_mapper(default_retort, ServerConfig)
 
 
 def load_config(mapper: Retort, *, dst, **environment: Any):

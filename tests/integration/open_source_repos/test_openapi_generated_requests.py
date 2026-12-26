@@ -44,8 +44,8 @@ class ListPets:
 # - header parameter `X-Request-ID` is aliased to the `x_request_id` field
 # - optional query parameters use the `Omitted` sentinel
 @pytest.fixture
-def generated_retort(base_retort):
-    return base_retort.extend(
+def generated_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             as_sentinel(Omitted),
             name_mapping(omit_default=True),

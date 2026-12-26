@@ -43,8 +43,8 @@ def make_user() -> User:
     )
 
 
-def test_named_tuple_is_dumped_to_json_shape(base_retort):
-    dumped = base_retort.dump(make_user())
+def test_named_tuple_is_dumped_to_json_shape(default_retort):
+    dumped = default_retort.dump(make_user())
     assert dumped == {
         "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
         "name": "Ivan Zolo",
@@ -52,30 +52,30 @@ def test_named_tuple_is_dumped_to_json_shape(base_retort):
     }
 
 
-def test_named_tuple_roundtrip_with_explicit_type(base_retort):
+def test_named_tuple_roundtrip_with_explicit_type(default_retort):
     user = make_user()
-    loaded = base_retort.load(base_retort.dump(user), User)
+    loaded = default_retort.load(default_retort.dump(user), User)
     assert loaded == user
 
 
-def test_list_of_named_tuples_roundtrip(base_retort):
+def test_list_of_named_tuples_roundtrip(default_retort):
     users = [make_user(), make_user()._replace(name="Anna")]
-    dumped = base_retort.dump(users, List[User])
+    dumped = default_retort.dump(users, List[User])
     assert len(dumped) == 2
-    assert base_retort.load(dumped, List[User]) == users
+    assert default_retort.load(dumped, List[User]) == users
 
 
-def test_adapter_protocol_matches_jobify_usage(base_retort):
-    adapter = RetortAdapter(base_retort)
+def test_adapter_protocol_matches_jobify_usage(default_retort):
+    adapter = RetortAdapter(default_retort)
     assert isinstance(adapter.dump(make_user()), dict)
     assert adapter.load(adapter.dump(make_user()), User) == make_user()
 
 
-def test_missing_field_raises(base_retort):
+def test_missing_field_raises(default_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{User.__module__}.User'>",
             [NoRequiredFieldsLoadError({"created_at"}, {"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"})],
         ),
-        lambda: base_retort.load({"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"}, User),
+        lambda: default_retort.load({"id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "name": "x"}, User),
     )

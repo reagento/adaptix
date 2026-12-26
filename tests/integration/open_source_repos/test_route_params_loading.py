@@ -48,10 +48,10 @@ class User:
 
 
 @pytest.fixture
-def loaders(base_retort):
-    # The `base_retort` fixture is the base of the route wrapper retort;
+def loaders(default_retort):
+    # The `default_retort` fixture is the base of the route wrapper retort;
     # `build_loaders` derives the loaders from it below
-    return build_loaders(base_retort)
+    return build_loaders(default_retort)
 
 
 # Route path and query parameters as they arrive from the web server
@@ -115,8 +115,8 @@ def test_invalid_params_raise_load_error(loaders):
     )
 
 
-def test_retort_replace_does_not_mutate_original(base_retort):
-    relaxed = base_retort.replace(strict_coercion=False)
+def test_retort_replace_does_not_mutate_original(default_retort):
+    relaxed = default_retort.replace(strict_coercion=False)
     # The original retort is untouched
-    assert base_retort.load({"id": 1, "username": "bob", "age": 30}, User) == User(1, "bob", 30)
+    assert default_retort.load({"id": 1, "username": "bob", "age": 30}, User) == User(1, "bob", 30)
     assert relaxed.load({"page": "1"}, PaginationParams) == PaginationParams(page=1)

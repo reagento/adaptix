@@ -93,8 +93,8 @@ WEBHOOK_BODY = [
 ]
 
 
-def build_retort(base_retort):
-    return base_retort.extend(
+def build_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             name_mapping(
                 UpdatePayload,
@@ -113,8 +113,8 @@ def build_retort(base_retort):
 
 
 @pytest.fixture
-def webhook_retort(base_retort):
-    return build_retort(base_retort)
+def webhook_retort(default_retort):
+    return build_retort(default_retort)
 
 
 def test_webhook_list_is_loaded(webhook_retort):
@@ -211,14 +211,14 @@ def test_unknown_enum_member_produces_load_error(webhook_retort):
     )
 
 
-def test_request_is_dumped_back_to_json(base_retort):
+def test_request_is_dumped_back_to_json(default_retort):
     @dataclass
     class ConfirmPayment:
         merchant_id: int
         order_number: str
         api_key: str
 
-    retort = base_retort.extend(
+    retort = default_retort.extend(
         recipe=[
             name_mapping(
                 ConfirmPayment,
@@ -231,7 +231,7 @@ def test_request_is_dumped_back_to_json(base_retort):
     assert dumped == {"merchantId": 123, "orderNumber": "abc", "apiKey": "secret"}
 
 
-def test_order_amount_response_with_field_loader(base_retort):
+def test_order_amount_response_with_field_loader(default_retort):
     @dataclass
     class OrderAmount:
         total_amount: int
@@ -242,14 +242,14 @@ def test_order_amount_response_with_field_loader(base_retort):
         message: Optional[str] = None
         data: Optional[OrderAmount] = None
 
-    retort = base_retort.extend(recipe=[loader(P[OrderAmount].total_amount, lambda value: int(value))])
+    retort = default_retort.extend(recipe=[loader(P[OrderAmount].total_amount, lambda value: int(value))])
     assert retort.load({"status": "SUCCESS", "data": {"total_amount": 42}}, GetOrderAmount) == GetOrderAmount(
         status="SUCCESS",
         data=OrderAmount(total_amount=42),
     )
 
 
-def test_shared_client_retort_skips_private_fields_and_renames_with(base_retort):
+def test_shared_client_retort_skips_private_fields_and_renames_with(default_retort):
     # the client session builds one retort for all types:
     # private fields are never dumped, and the reserved `with` field is renamed
     @dataclass
@@ -258,7 +258,7 @@ def test_shared_client_retort_skips_private_fields_and_renames_with(base_retort)
         _with: Optional[str] = None  # `with` is a reserved word in the API
         _internal_token: Optional[str] = None
 
-    retort = base_retort.extend(
+    retort = default_retort.extend(
         recipe=[
             name_mapping(skip="__.*"),
             name_mapping(map={"_with": "with"}),
@@ -268,7 +268,7 @@ def test_shared_client_retort_skips_private_fields_and_renames_with(base_retort)
     assert retort.dump(request, TransferRequest) == {"merchant_id": 123, "with": "recipient"}
 
 
-def test_nested_response_is_assembled_through_cascading_from_json(base_retort):
+def test_nested_response_is_assembled_through_cascading_from_json(default_retort):
     # every response type has its own retort in `from_json`,
     # the outer response delegates the nested model to the inner one
     @dataclass
@@ -299,12 +299,12 @@ def test_nested_response_is_assembled_through_cascading_from_json(base_retort):
     # the nested model's field loader (int id to str) runs through the cascade
     assert GetPreviewResponse.from_json(
         {"success": True, "result": {"id": 123456, "amount": 500}},
-        base_retort,
+        default_retort,
     ) == GetPreviewResponse(
         success=True,
         result=OrderPreview(id="123456", amount=500),
     )
     # a null nested model stays null
-    assert GetPreviewResponse.from_json({"success": True, "result": None}, base_retort) == GetPreviewResponse(
+    assert GetPreviewResponse.from_json({"success": True, "result": None}, default_retort) == GetPreviewResponse(
         success=True,
     )

@@ -103,8 +103,8 @@ build_storage_key_dumper = dumper(P[PlanSnapshotDto].avatar, lambda key: f"{key.
 
 
 @pytest.fixture
-def retort(base_retort):
-    return base_retort.replace(strict_coercion=False).extend(
+def retort(default_retort):
+    return default_retort.replace(strict_coercion=False).extend(
         recipe=[
             # Unknown fields must never break loading stored messages
             name_mapping(extra_in=ExtraSkip()),

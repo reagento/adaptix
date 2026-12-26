@@ -61,8 +61,8 @@ class LegacyDto:
 
 
 @pytest.fixture
-def retort(base_retort):
-    return base_retort.extend(
+def retort(default_retort):
+    return default_retort.extend(
         recipe=[
             # Models can be loaded not only from dicts, but from any mapping-like object
             loader(PeerOptions, ObjMapping, Chain.FIRST),

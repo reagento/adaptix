@@ -102,13 +102,13 @@ class DualRetort:
 
 
 @pytest.fixture
-def base_fast(base_retort):
-    return base_retort.replace(strict_coercion=False, debug_trail=DebugTrail.DISABLE)
+def base_fast(default_retort):
+    return default_retort.replace(strict_coercion=False, debug_trail=DebugTrail.DISABLE)
 
 
 @pytest.fixture
-def base_rich(base_retort):
-    return base_retort.replace(strict_coercion=False)
+def base_rich(default_retort):
+    return default_retort.replace(strict_coercion=False)
 
 
 def build_retort(base) -> Retort:
@@ -325,8 +325,8 @@ OpenCreds.__closed__ = False
 
 
 @pytest.fixture
-def typed_dict_retort(base_retort):
-    return base_retort.extend(recipe=[TypedDictModelLoaderProvider()])
+def typed_dict_retort(default_retort):
+    return default_retort.extend(recipe=[TypedDictModelLoaderProvider()])
 
 
 def test_closed_typed_dict_forbids_extra_keys(typed_dict_retort):

@@ -49,9 +49,9 @@ class ProcessContext:
 
 
 @pytest.fixture
-def record_cls(base_retort):
+def record_cls(default_retort):
     # The model is declared inside a fixture, because its JSON column type
-    # must be bound to the `base_retort` retort, which is only available there.
+    # must be bound to the `default_retort` retort, which is only available there.
     class Base(DeclarativeBase):
         pass
 
@@ -59,9 +59,9 @@ def record_cls(base_retort):
         __tablename__ = "data_prod"
 
         id: Mapped[int] = mapped_column(primary_key=True)
-        meta: Mapped[AnyDataProdMeta] = mapped_column(adaptix_json_type(base_retort, AnyDataProdMeta))
+        meta: Mapped[AnyDataProdMeta] = mapped_column(adaptix_json_type(default_retort, AnyDataProdMeta))
         process: Mapped[Optional[ProcessContext]] = mapped_column(
-            adaptix_json_type(base_retort, ProcessContext),
+            adaptix_json_type(default_retort, ProcessContext),
             nullable=True,
         )
 
@@ -127,8 +127,8 @@ def test_union_discrimination_by_literal(engine, record_cls):
         assert record.process is None
 
 
-def test_metadata_roundtrip_through_json_type(base_retort):
-    json_type = adaptix_json_type(base_retort, AnyDataProdMeta)
+def test_metadata_roundtrip_through_json_type(default_retort):
+    json_type = adaptix_json_type(default_retort, AnyDataProdMeta)
     meta = RawObsMeta(
         obs_datetime=datetime(2024, 6, 1, 3, 0, 0, tzinfo=timezone.utc),
         project="TOLTEC-2024",
@@ -145,8 +145,8 @@ def test_metadata_roundtrip_through_json_type(base_retort):
     assert loaded == meta
 
 
-def test_null_values_pass_through(base_retort):
-    json_type = adaptix_json_type(base_retort, ProcessContext)
+def test_null_values_pass_through(default_retort):
+    json_type = adaptix_json_type(default_retort, ProcessContext)
     assert json_type.process_bind_param(None, None) is None
     assert json_type.process_result_value(None, None) is None
 
@@ -162,8 +162,8 @@ class SourceInfoModel:
 
 
 @pytest.fixture
-def api_retort(base_retort):
-    return base_retort.extend(
+def api_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             name_mapping(
                 SourceInfoModel,  # Apply mapping only to SourceInfoModel

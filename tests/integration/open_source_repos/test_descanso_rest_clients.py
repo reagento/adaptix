@@ -44,8 +44,8 @@ class GenderQuery(Enum):
 
 
 @pytest.fixture
-def query_dumper(base_retort):
-    return base_retort.extend(
+def query_dumper(default_retort):
+    return default_retort.extend(
         recipe=[
             dumper(bool, int),
             dumper(int, str),
@@ -93,7 +93,7 @@ def test_chain_last_lets_scalars_win_over_list_dumpers(query_dumper):
     assert query_dumper.dump("x", str) == "x"
 
 
-def test_generic_response_is_loaded_from_vk_payload(base_retort):
+def test_generic_response_is_loaded_from_vk_payload(default_retort):
     payload = {
         "response": {
             "count": 2,
@@ -103,7 +103,7 @@ def test_generic_response_is_loaded_from_vk_payload(base_retort):
             ],
         },
     }
-    assert base_retort.load(payload, Response[UsersSearchResult]) == Response(
+    assert default_retort.load(payload, Response[UsersSearchResult]) == Response(
         response=UsersSearchResult(
             count=2,
             items=[
@@ -114,9 +114,9 @@ def test_generic_response_is_loaded_from_vk_payload(base_retort):
     )
 
 
-def test_body_retort_uses_camel_case_for_jsonplaceholder(base_retort):
+def test_body_retort_uses_camel_case_for_jsonplaceholder(default_retort):
     # The example.py retort maps snake_case fields to the API's camelCase
-    camel_retort = base_retort.extend(recipe=[name_mapping(name_style=NameStyle.CAMEL)])
+    camel_retort = default_retort.extend(recipe=[name_mapping(name_style=NameStyle.CAMEL)])
 
     @dataclass
     class Todo:

@@ -78,8 +78,8 @@ TOML_LIKE: Dict = {
 }
 
 
-def test_full_config_is_loaded(base_retort):
-    assert base_retort.load(TOML_LIKE, Config) == Config(
+def test_full_config_is_loaded(default_retort):
+    assert default_retort.load(TOML_LIKE, Config) == Config(
         db=DbConfig(
             user="dreamteams",
             password="dream-pass",  # noqa: S106 - test fixture
@@ -99,32 +99,32 @@ def test_full_config_is_loaded(base_retort):
     )
 
 
-def test_frozen_models_stay_frozen_after_load(base_retort):
-    config = base_retort.load(TOML_LIKE, Config)
+def test_frozen_models_stay_frozen_after_load(default_retort):
+    config = default_retort.load(TOML_LIKE, Config)
     with pytest.raises(AttributeError):
         config.db.port = 1234  # type: ignore[misc]
 
 
-def test_pool_cap_helper_divides_across_workers(base_retort):
-    config = base_retort.load(TOML_LIKE, Config)
+def test_pool_cap_helper_divides_across_workers(default_retort):
+    config = default_retort.load(TOML_LIKE, Config)
     assert config.db.per_worker_pool_size(4) == 10
 
 
-def test_missing_section_raises(base_retort):
+def test_missing_section_raises(default_retort):
     broken = {k: v for k, v in TOML_LIKE.items() if k != "superuser"}
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{Config.__module__}.Config'>",
             [NoRequiredFieldsLoadError({"superuser"}, broken)],
         ),
-        lambda: base_retort.load(broken, Config),
+        lambda: default_retort.load(broken, Config),
     )
 
 
-def test_dump_reconstructs_identical_payload(base_retort):
-    config = base_retort.load(TOML_LIKE, Config)
+def test_dump_reconstructs_identical_payload(default_retort):
+    config = default_retort.load(TOML_LIKE, Config)
     expected = {**TOML_LIKE, "server": {**TOML_LIKE["server"], "root_path": ""}}
-    assert base_retort.dump(config, Config) == expected
+    assert default_retort.dump(config, Config) == expected
 
 
 # The exporter half of the project (`dreamteams_exporter/adapters/http/client.py`)
@@ -149,8 +149,8 @@ def _extract_id(payload: Optional[Dict[str, Any]]) -> Optional[str]:
 
 
 @pytest.fixture
-def exporter_retort(base_retort):
-    return base_retort.extend(
+def exporter_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             name_mapping(
                 User,

@@ -199,8 +199,8 @@ class ConcreteProxy(ABCProxy):
 
 
 @pytest.fixture
-def retort(base_retort):
-    return base_retort.extend(
+def retort(default_retort):
+    return default_retort.extend(
         recipe=[
             loader(FileMetaLightweight, flatten_legacy_tg_link, Chain.FIRST),
             # the production retort builds `HintsList` through the custom `parse`
@@ -552,8 +552,8 @@ class GameWideScenario:
 
 
 @pytest.fixture
-def keys_retort(base_retort):
-    return base_retort.extend(
+def keys_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             # an ordered tuple in the domain, a json list on the wire — as when it was a set
             dumper(P[KeyWinCondition].keys, list),

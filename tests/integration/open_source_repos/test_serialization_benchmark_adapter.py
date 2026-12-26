@@ -69,27 +69,27 @@ def make_parent(seed: int) -> Parent:
     )
 
 
-def test_single_object_roundtrip(base_retort):
-    adapter = AdaptixAdapter(base_retort)
+def test_single_object_roundtrip(default_retort):
+    adapter = AdaptixAdapter(default_retort)
     parent = make_parent(1)
     assert adapter.load_one(adapter.dump_one(parent)) == parent
 
 
-def test_many_objects_roundtrip_with_explicit_list_type(base_retort):
-    adapter = AdaptixAdapter(base_retort)
+def test_many_objects_roundtrip_with_explicit_list_type(default_retort):
+    adapter = AdaptixAdapter(default_retort)
     parents = [make_parent(seed) for seed in range(5)]
     dumped = adapter.dump_many(parents)
     assert len(dumped) == 5
     assert adapter.load_many(dumped) == parents
 
 
-def test_dumping_bare_list_without_type_raises(base_retort):
+def test_dumping_bare_list_without_type_raises(default_retort):
     # A known pitfall: Retort.dump cannot infer the type of a plain list
     with pytest.raises(ValueError, match="Cannot infer the actual type"):
-        base_retort.dump([make_parent(1)])
+        default_retort.dump([make_parent(1)])
 
 
-def test_strict_coercion_rejects_string_int(base_retort):
+def test_strict_coercion_rejects_string_int(default_retort):
     broken = {
         "foo": "parent",
         "count": "3",
@@ -103,12 +103,12 @@ def test_strict_coercion_rejects_string_int(base_retort):
             f"while loading model <class '{Parent.__module__}.Parent'>",
             [with_trail(TypeLoadError(int, "3"), ["count"])],
         ),
-        lambda: base_retort.load(broken, Parent),
+        lambda: default_retort.load(broken, Parent),
     )
 
 
-def test_non_strict_retort_coerces_string_int(base_retort):
-    retort = base_retort.replace(strict_coercion=False)
+def test_non_strict_retort_coerces_string_int(default_retort):
+    retort = default_retort.replace(strict_coercion=False)
     broken = {
         "foo": "parent",
         "count": "3",

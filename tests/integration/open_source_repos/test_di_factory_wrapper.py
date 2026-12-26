@@ -235,8 +235,8 @@ class SendMessage(HttpMethod):
 
 
 @pytest.fixture
-def retort(base_retort):
-    return base_retort.extend(recipe=[method_provider()])
+def retort(default_retort):
+    return default_retort.extend(recipe=[method_provider()])
 
 
 def test_method_fields_are_split_by_markers(retort):
@@ -318,7 +318,7 @@ def test_marker_bound_dumper_fires_on_every_marked_field(retort):
     }
 
 
-def test_unmarked_field_breaks_method_dump(base_retort):
+def test_unmarked_field_breaks_method_dump(default_retort):
     @dataclass(frozen=True)
     class BrokenMethod(HttpMethod):
         chat_id: int  # no marker
@@ -326,7 +326,7 @@ def test_unmarked_field_breaks_method_dump(base_retort):
     # The structure maker refuses to lay out fields without markers:
     # a silent fallback would send malformed requests
     with pytest.raises(ValueError, match="must be marked"):
-        base_retort.extend(recipe=[method_provider()]).dump(BrokenMethod(chat_id=1), BrokenMethod)
+        default_retort.extend(recipe=[method_provider()]).dump(BrokenMethod(chat_id=1), BrokenMethod)
 
 
 # 4. The response side (as `retejo.http.mapping_utils`): the HTTP client wraps
@@ -367,8 +367,8 @@ def mapping_response_data() -> Provider:
 
 
 @pytest.fixture
-def response_retort(base_retort):
-    return base_retort.extend(recipe=[mapping_response_data()])
+def response_retort(default_retort):
+    return default_retort.extend(recipe=[mapping_response_data()])
 
 
 @dataclass(frozen=True)

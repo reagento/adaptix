@@ -67,8 +67,8 @@ def clean_not_parsed_fields(data):
     return {key: value for key, value in data.items() if value is not Special.NOT_LOADED}
 
 
-def build_retort(base_retort, error_check):
-    return base_retort.replace(strict_coercion=False).extend(
+def build_retort(default_retort, error_check):
+    return default_retort.replace(strict_coercion=False).extend(
         recipe=[
             # Model level loader runs first and inspects the raw mapping
             loader(AnyModelLSC(), error_check, Chain.FIRST),
@@ -78,13 +78,13 @@ def build_retort(base_retort, error_check):
 
 
 @pytest.fixture
-def fail_retort(base_retort):
-    return build_retort(base_retort, check_not_parsed_fields)
+def fail_retort(default_retort):
+    return build_retort(default_retort, check_not_parsed_fields)
 
 
 @pytest.fixture
-def skip_retort(base_retort):
-    return build_retort(base_retort, clean_not_parsed_fields)
+def skip_retort(default_retort):
+    return build_retort(default_retort, clean_not_parsed_fields)
 
 
 # The merged source marks fields missing in all sources with the sentinel
@@ -160,8 +160,8 @@ FLAT_ENV = {
 
 
 @pytest.fixture
-def flat_loading_retort(base_retort):
-    return base_retort.replace(strict_coercion=False).extend(
+def flat_loading_retort(default_retort):
+    return default_retort.replace(strict_coercion=False).extend(
         recipe=[
             # the config is loaded into a flat TypedDict whose keys are
             # the generated env names
@@ -204,8 +204,8 @@ class DbNestedConfig:
 
 
 @pytest.fixture
-def flat_dumping_retort(base_retort):
-    return base_retort.extend(
+def flat_dumping_retort(default_retort):
+    return default_retort.extend(
         recipe=[
             # the collection dump overrides must precede the model mapping:
             # `bound` matches the field location, `name_mapping` the model location
@@ -306,7 +306,7 @@ class MergeProvider(LocatedRequestMethodsProvider):
 
 
 class MergeRetort(Retort):
-    # The retort itself cannot be built from `base_retort` here: the point of
+    # The retort itself cannot be built from `default_retort` here: the point of
     # the test is that a *custom Retort subclass* adds a provider globally
     # via the `_get_recipe_tail` hook (as `fuente`'s retorts do)
 

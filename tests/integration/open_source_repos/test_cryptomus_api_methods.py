@@ -29,8 +29,8 @@ class CreatePayment:
 
 
 @pytest.fixture
-def retort(base_retort):
-    return base_retort.extend(
+def retort(default_retort):
+    return default_retort.extend(
         recipe=[
             name_mapping(CreatePayment, map={"order_id": "orderId", "url_return": "urlReturn"}),
         ],
@@ -89,9 +89,9 @@ def test_optional_request_fields_are_dumped_as_none(retort):
     assert dumped["urlReturn"] is None
 
 
-def test_response_from_json_loads_response_dataclass(base_retort):
+def test_response_from_json_loads_response_dataclass(default_retort):
     body = json.dumps({"uuid": "abc", "status": "created", "amount": "10.5", "paid": 0})
-    assert base_retort.load(json.loads(body), Payment) == Payment(
+    assert default_retort.load(json.loads(body), Payment) == Payment(
         uuid="abc",
         status="created",
         amount="10.5",
@@ -99,30 +99,30 @@ def test_response_from_json_loads_response_dataclass(base_retort):
     )
 
 
-def test_method_build_response_delegates_to_from_json(base_retort):
-    method = CreatePaymentMethod(base_retort)
+def test_method_build_response_delegates_to_from_json(default_retort):
+    method = CreatePaymentMethod(default_retort)
     assert method.build_response(
         json.dumps({"uuid": "x", "status": "created", "amount": "1", "paid": 0}),
     ) == Payment(uuid="x", status="created", amount="1", paid=0.0)
 
 
-def test_to_json_uses_dump_with_explicit_type(base_retort):
-    dumped = CreatePaymentMethod(base_retort).to_json()
+def test_to_json_uses_dump_with_explicit_type(default_retort):
+    dumped = CreatePaymentMethod(default_retort).to_json()
     assert dumped is not None
     assert dumped["currency"] == "USDT"
 
 
-def test_broken_response_raises_load_error(base_retort):
+def test_broken_response_raises_load_error(default_retort):
     raises_exc(
         AggregateLoadError(
             f"while loading model <class '{Payment.__module__}.Payment'>",
             [NoRequiredFieldsLoadError({"amount", "paid", "status"}, {"uuid": "x"})],
         ),
-        lambda: base_retort.load({"uuid": "x"}, Payment),
+        lambda: default_retort.load({"uuid": "x"}, Payment),
     )
 
 
-def test_list_of_responses_roundtrip(base_retort):
+def test_list_of_responses_roundtrip(default_retort):
     payments = [Payment("a", "created", "1", 0), Payment("b", "paid", "2", 2)]
-    dumped = base_retort.dump(payments, List[Payment])
-    assert base_retort.load(dumped, List[Payment]) == payments
+    dumped = default_retort.dump(payments, List[Payment])
+    assert default_retort.load(dumped, List[Payment]) == payments
