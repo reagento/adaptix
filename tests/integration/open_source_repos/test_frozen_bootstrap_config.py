@@ -7,7 +7,6 @@ The db section carries per-process connection pool caps used to size the
 pgbouncer pool across API workers.
 """
 
-import sys
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -16,6 +15,7 @@ from tests_helpers import raises_exc
 from tests_helpers.pytest_tools import raises_exc_text
 
 from adaptix import ExtraSkip, P, loader, name_mapping
+from adaptix._internal.feature_requirement import HAS_PY_311, IS_PYPY
 from adaptix.conversion import coercer, get_converter, impl_converter
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
@@ -239,7 +239,7 @@ def test_get_converter_does_not_see_module_level_impl_converter():
     # subclass passes the shape introspection and the failure happens deeper
     # (the source type is not recognized as a model), on pypy311+ and CPython
     # the source is reported as not a model right away without the hint
-    if sys.version_info[:2] == (3, 10) and getattr(sys, "pypy_version_info", None) is not None:
+    if IS_PYPY and not HAS_PY_311:
         raises_exc_text(
             lambda: get_converter(ApplicationFormFields, list[FieldModel]),
             """
