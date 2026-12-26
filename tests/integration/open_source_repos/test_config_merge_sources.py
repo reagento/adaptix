@@ -170,9 +170,13 @@ def flat_loading_retort(default_retort):
             # to the builtin iterable loader). The predicate lists every collection
             # type that can arrive as a single env value
             loader(P[set, list, tuple, frozenset], lambda s: s.split(","), Chain.FIRST),
-            # `set`/`frozenset` dump back as JSON-friendly collections
+            # `set`/`frozenset` dump back as JSON-friendly collections.
+            # `list` is bound to the iterable provider as well: on PyPy the
+            # model loader provider otherwise wins over the split loader for
+            # the plain `list[str]` field and indexes the list as a mapping
             bound(set, IterableProvider(dump_as=list)),
             bound(frozenset, IterableProvider(dump_as=tuple)),
+            bound(list, IterableProvider(dump_as=list)),
             # fixed-length tuples are dumped as tuples, not lists
             ConstantLengthTupleProvider(),
             ModelLoaderProvider(),

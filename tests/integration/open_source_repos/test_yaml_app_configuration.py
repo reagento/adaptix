@@ -3,7 +3,7 @@
 # section by section from a YAML file through `Retort(strict_coercion=False)`.
 # YAML values may be strings, so coercion is always relaxed.
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import Enum
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -193,7 +193,10 @@ def test_invalid_section_raises(app_retort):
 # into plain dicts, and `CurrencyPair` is transferred as "USD:RUB" strings.
 # aiogram `MediaId`/`MediaAttachment` are replaced with local lookalikes,
 # the shape of the recipe is kept identical to the original.
-class Currency(StrEnum):
+# `str, Enum` instead of `StrEnum`: the production code targets 3.11+,
+# but the tests must run on every supported Python version (StrEnum
+# appeared only in 3.11), and adaptix loads string-backed enums identically
+class Currency(str, Enum):
     USD = "USD"
     RUB = "RUB"
     UAH = "UAH"

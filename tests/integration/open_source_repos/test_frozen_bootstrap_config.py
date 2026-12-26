@@ -7,6 +7,7 @@ The db section carries per-process connection pool caps used to size the
 pgbouncer pool across API workers.
 """
 
+import sys
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -234,16 +235,33 @@ def test_get_converter_does_not_see_module_level_impl_converter():
     # the recipe registered via `@impl_converter` on another function; the
     # same coercer must be passed explicitly (as the project does in tests)
     form = ApplicationFormFields(["a"])
-    raises_exc_text(
-        lambda: get_converter(ApplicationFormFields, list[FieldModel]),
-        """
-        adaptix.ProviderNotFoundError: Cannot produce converter for <Signature (src: {module}.ApplicationFormFields, /) -> list[{module}.FieldModel]>
-          × Cannot create top-level coercer
-          ╰──▷ Cannot find coercer
-               Linking: ‹src: ApplicationFormFields› ──▷ list[FieldModel]
-        """,
-        {"{module}": __name__},
-    )
+    # The error text differs across implementations: on pypy310 the `list`
+    # subclass passes the shape introspection and the failure happens deeper
+    # (the source type is not recognized as a model), on pypy311+ and CPython
+    # the source is reported as not a model right away without the hint
+    if sys.version_info[:2] == (3, 10) and getattr(sys, "pypy_version_info", None) is not None:
+        raises_exc_text(
+            lambda: get_converter(ApplicationFormFields, list[FieldModel]),
+            """
+            adaptix.ProviderNotFoundError: Cannot produce converter for <Signature (src: {module}.ApplicationFormFields, /) -> list[{module}.FieldModel]>
+              × Cannot create top-level coercer
+              ╰──▷ Cannot find coercer
+                   Linking: ‹src: ApplicationFormFields› ──▷ list[FieldModel]
+                   Hint: Type ‹ApplicationFormFields› is not recognized as model. Did your forget `@dataclass` decorator? Check documentation what model kinds are supported
+            """,
+            {"{module}": __name__},
+        )
+    else:
+        raises_exc_text(
+            lambda: get_converter(ApplicationFormFields, list[FieldModel]),
+            """
+            adaptix.ProviderNotFoundError: Cannot produce converter for <Signature (src: {module}.ApplicationFormFields, /) -> list[{module}.FieldModel]>
+              × Cannot create top-level coercer
+              ╰──▷ Cannot find coercer
+                   Linking: ‹src: ApplicationFormFields› ──▷ list[FieldModel]
+            """,
+            {"{module}": __name__},
+        )
     converter = get_converter(
         ApplicationFormFields,
         list[FieldModel],

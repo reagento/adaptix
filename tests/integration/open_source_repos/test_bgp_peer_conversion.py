@@ -157,7 +157,10 @@ class NetboxDevice:
     interfaces: list = field(default_factory=list)
     # a constant coming from the storage constructor
     storage: Optional[str] = None
-    # optional and never linked: allowed by the policy below
+    # optional and never linked: allowed by the policy below.
+    # `Optional[str]` is kept on purpose (3.10 compatibility), and adaptix
+    # always renders the type identically as `Optional[str]` in the error
+    # text, so the expected text below does not depend on the Python version
     notes: Optional[str] = None
 
 
@@ -211,7 +214,13 @@ def test_allow_unlinked_optional_permits_unlinked_field():
 
 def test_unlinked_optional_field_requires_explicit_policy():
     # Control: the same conversion without the policy fails at converter build time;
-    # the full error text names the unlinked field and points at the policy
+    # the full error text names the unlinked field and points at the policy.
+    # The optional type is substituted through a placeholder: CPython 3.14+
+    # renders `Optional[str]` as `str | None`, older CPython and PyPy keep
+    # `Optional[str]`; adaptix renders exactly what the runtime prints
+    notes_type = NetboxDevice.__annotations__["notes"]
+    rendered_notes_type = "str | None" if str(notes_type) == "str | None" else "Optional[str]"
+
     raises_exc_text(
         lambda: get_converter(
             ApiDevice,
@@ -229,8 +238,8 @@ def test_unlinked_optional_field_requires_explicit_policy():
           × Cannot create top-level coercer
           ╰──▷ Cannot create coercer for models. Linkings for some fields are not found
              │ Linking: ‹src: ApiDevice› ──▷ NetboxDevice
-             ╰──▷ Cannot find paired field of ‹NetboxDevice.notes: Optional[str]› for linking
+             ╰──▷ Cannot find paired field of ‹NetboxDevice.notes: {notes_type}› for linking
                   Note: Current policy forbids unlinked optional fields, so you need to link it to another field or explicitly confirm the desire to skipping using `allow_unlinked_optional`
         """,
-        {"{module}": __name__},
+        {"{module}": __name__, "{notes_type}": rendered_notes_type},
     )

@@ -2,7 +2,6 @@
 # MAX messenger bot API library: builds one big retort for all updates and
 # API methods. Updates are discriminated by a tag field via custom providers,
 # datetimes are transported as UNIX timestamps in milliseconds.
-import typing
 from dataclasses import dataclass, fields, replace
 from datetime import datetime, timezone
 from enum import Enum
@@ -20,6 +19,7 @@ from adaptix._internal.provider.loc_stack_filtering import (
 )
 from adaptix._internal.provider.loc_stack_tools import find_owner_with_field
 from adaptix._internal.provider.provider_wrapper import ConcatProvider
+from adaptix._internal.type_tools.fundamentals import get_generic_args, strip_alias
 from adaptix.load_error import LoadError
 
 
@@ -39,8 +39,8 @@ Query: TypeAlias = Annotated[Optional[bool], QueryMarker()]
 
 
 def get_marker(tp: TypeHint):
-    if typing.get_origin(tp) is typing.Annotated:
-        for arg in typing.get_args(tp)[1:]:
+    if strip_alias(tp) is Annotated:
+        for arg in get_generic_args(tp)[1:]:
             if isinstance(arg, QueryMarker):
                 return arg
     return None
@@ -255,7 +255,7 @@ def test_query_annotated_boolean_dumped_as_string(retort):
 
 
 # The production retort also sets bot defaults for every method type from a
-# disjunction: `P[*typing.get_args(TypesWithDefaults)]` unpacks the union
+# disjunction: `P[*get_args(TypesWithDefaults)]` unpacks the union
 # members into the predicate. The star expression in a subscript requires
 # Python 3.11+, so the equivalent `P[A] | P[B]` disjunction is used here
 # (the project supports 3.10).

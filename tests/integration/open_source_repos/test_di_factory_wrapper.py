@@ -10,7 +10,6 @@
 # 3. `ForMarkerLocStackChecker`: a custom `LocStackChecker` that matches loc
 #    stacks whose field type is annotated with a given marker class, so
 #    recipes can be bound to all annotated fields at once.
-import typing
 from abc import ABC
 from dataclasses import dataclass
 from typing import Annotated, Any, ClassVar, Generic, List, Optional, TypeAlias, TypeVar, Union
@@ -40,6 +39,7 @@ from adaptix._internal.provider.location import FieldLoc
 from adaptix._internal.provider.overlay_schema import provide_schema
 from adaptix._internal.provider.provider_wrapper import ConcatProvider
 from adaptix._internal.type_tools.basic_utils import is_subclass_soft
+from adaptix._internal.type_tools.fundamentals import get_generic_args, strip_alias
 from adaptix._internal.type_tools.normalize_type import normalize_type
 from adaptix._internal.utils import Omittable  # retejo has its own, but the sentinel shape is the same
 
@@ -82,8 +82,8 @@ Body: TypeAlias = Annotated[_MarkerValueT, BodyMarker()]
 
 def get_marker(tp: Any) -> Optional[BaseMarker]:
     """Find a marker instance among the annotations of a type hint"""
-    if typing.get_origin(tp) is Annotated:
-        for arg in typing.get_args(tp)[1:]:
+    if strip_alias(tp) is Annotated:
+        for arg in get_generic_args(tp)[1:]:
             if isinstance(arg, BaseMarker):
                 return arg
     return None
@@ -92,11 +92,11 @@ def get_marker(tp: Any) -> Optional[BaseMarker]:
 def is_omittable_tp(tp: Any) -> bool:
     # `Omitted` may hide deep inside the hint: `Header[Omittable[str]]` is
     # `Annotated[Union[str, Omitted], HeaderMarker()]`, so the check recurses
-    origin = typing.get_origin(tp)
+    origin = strip_alias(tp)
     if origin is Annotated:
-        return any(is_omittable_tp(arg) for arg in typing.get_args(tp))
+        return any(is_omittable_tp(arg) for arg in get_generic_args(tp))
     if origin is Union:
-        return any(arg is Omitted for arg in typing.get_args(tp))
+        return any(arg is Omitted for arg in get_generic_args(tp))
     return False
 
 
@@ -340,9 +340,10 @@ class SequenceResult(Generic[_MarkerValueT]):
     result: List[_MarkerValueT]
 
 
-# `retejo._internal.predicates.first_stack_element.FisrtStackElementChecker`:
-# matches loc stacks whose *first* (outermost) element is a subclass of the
-# given type. It is negated with `~` in the mapping below.
+# `retejo._internal.predicates.first_stack_element.FirstStackElementChecker`
+# (upstream has a typo in the class name, fixed here) matches loc
+# stacks whose *first* (outermost) element is a subclass of the given type.
+# It is negated with `~` in the mapping below.
 class FirstStackElementChecker(LocStackChecker):
     def __init__(self, tp: Any) -> None:
         self._tp = normalize_type(tp).origin
