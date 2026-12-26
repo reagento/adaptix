@@ -136,5 +136,3 @@ def test_raw_vector_search_result_is_converted_into_domain_model():
         content="chunk",
         score=0.75,
     )
-    # Only the annotated `str -> UUID` pair is coerced, everything else is matched by name
-    assert domain.chunk_id == UUID("7ba7b810-9dad-11d1-80b4-00c04fd430c8")

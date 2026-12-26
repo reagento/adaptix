@@ -227,13 +227,26 @@ def test_query_boolean_dumped_as_string():
 
 def test_query_annotated_boolean_dumped_as_string():
     # the `for_marker` dumper only fires on fields annotated with the query marker
-    dumped = retort.dump(SendMessage(chat_id=1, text="hi", disable_notification=True), SendMessage)
-    assert dumped["disable_notification"] == "true"
-    dumped = retort.dump(SendMessage(chat_id=1, text="hi", disable_notification=False), SendMessage)
-    assert dumped["disable_notification"] == "false"
+    assert retort.dump(SendMessage(chat_id=1, text="hi", disable_notification=True), SendMessage) == {
+        "chat_id": 1,
+        "text": "hi",
+        "disable_notifications": None,
+        "disable_notification": "true",
+    }
+    assert retort.dump(SendMessage(chat_id=1, text="hi", disable_notification=False), SendMessage) == {
+        "chat_id": 1,
+        "text": "hi",
+        "disable_notifications": None,
+        "disable_notification": "false",
+    }
     # unannotated fields are left to their own recipe
-    dumped = retort.dump(SendMessage(chat_id=1, text="hi", disable_notifications=True), SendMessage)
-    assert dumped["disable_notifications"] == "true"  # dumped by the other recipe
+    assert retort.dump(SendMessage(chat_id=1, text="hi", disable_notifications=True), SendMessage) == {
+        "chat_id": 1,
+        "text": "hi",
+        # dumped by the other recipe
+        "disable_notifications": "true",
+        "disable_notification": None,
+    }
 
 
 # The production retort also sets bot defaults for every method type from a
@@ -254,15 +267,18 @@ defaults_retort = Retort(
 def test_method_defaults_are_set_for_every_type_in_disjunction():
     # the disjunction predicate matches every member of the union:
     # the dumper fills the default for `SendMessage`
-    dumped = defaults_retort.dump(SendMessage(chat_id=1, text="hi"), SendMessage)
-    assert dumped["disable_notification"] is False
+    assert defaults_retort.dump(SendMessage(chat_id=1, text="hi"), SendMessage) == {
+        "chat_id": 1,
+        "text": "hi",
+        "disable_notifications": None,
+        "disable_notification": False,
+    }
 
     # and leaves other members untouched
-    dumped = defaults_retort.dump(
+    assert defaults_retort.dump(
         MessageCreated(42, "Hello!", datetime(2024, 6, 2, 7, 46, 40, 123000, tzinfo=timezone.utc)),
         MessageCreated,
-    )
-    assert dumped == {"message_id": 42, "body": "Hello!", "timestamp": "2024-06-02T07:46:40.123000+00:00"}
+    ) == {"message_id": 42, "body": "Hello!", "timestamp": "2024-06-02T07:46:40.123000+00:00"}
 
 
 # maxo's `Omittable[T] = Omitted()` optional parameters: query parameters

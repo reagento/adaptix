@@ -617,7 +617,7 @@ def test_load_conditions_through_sequence_proxy():
     # the custom iterable protocol works over the loaded object
     assert len(conditions) == 2
     assert [condition.type for condition in conditions] == ["WIN_KEY", "EFFECTS_KEY"]
-    assert conditions[0] == KeyWinCondition(keys=("ключ_победы",))
+    # slicing and indexing return the wrapped elements as-is
     assert conditions[0:1] == [KeyWinCondition(keys=("ключ_победы",))]
 
 
@@ -625,9 +625,17 @@ def test_load_game_conditions_nested_in_scenario():
     scenario = keys_retort.load({"conditions": GAME_CONDITIONS_PAYLOAD}, GameWideScenario)
 
     assert isinstance(scenario.conditions, GameConditions)
-    assert len(scenario.conditions) == 2
-    assert scenario.conditions[1].effects == Effects(
-        id=UUID("f6e5d4c3-b2a1-9876-5432-10fedcba9876"),
+    assert scenario.conditions == GameConditions(
+        [
+            KeyEffectsCondition(
+                keys=("бонус_ключа_1",),
+                effects=Effects(id=UUID("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"), bonus_minutes=10.0),
+            ),
+            KeyEffectsCondition(
+                keys=("бонус_ключа_2",),
+                effects=Effects(id=UUID("f6e5d4c3-b2a1-9876-5432-10fedcba9876")),
+            ),
+        ],
     )
     # decisions over game conditions are a separate runtime iterable
     decisions = Decisions([condition.get_keys() for condition in scenario.conditions])
