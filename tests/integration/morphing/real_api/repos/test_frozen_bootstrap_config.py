@@ -12,8 +12,9 @@ from typing import Any, Dict, Optional
 
 import pytest
 from tests_helpers import raises_exc
+from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import ExtraSkip, P, ProviderNotFoundError, Retort, loader, name_mapping
+from adaptix import ExtraSkip, P, Retort, loader, name_mapping
 from adaptix.conversion import coercer, get_converter, impl_converter
 from adaptix.load_error import AggregateLoadError, NoRequiredFieldsLoadError
 
@@ -231,9 +232,16 @@ def test_get_converter_does_not_see_module_level_impl_converter():
     # the recipe registered via `@impl_converter` on another function; the
     # same coercer must be passed explicitly (as the project does in tests)
     form = ApplicationFormFields(["a"])
-    with pytest.raises(ProviderNotFoundError) as exc_info:
-        get_converter(ApplicationFormFields, list[FieldModel])
-    assert "Cannot find" in str(exc_info.value)
+    raises_exc_text(
+        lambda: get_converter(ApplicationFormFields, list[FieldModel]),
+        """
+        adaptix.ProviderNotFoundError: Cannot produce converter for <Signature (src: {module}.ApplicationFormFields, /) -> list[{module}.FieldModel]>
+          × Cannot create top-level coercer
+          ╰──▷ Cannot find coercer
+               Linking: ‹src: ApplicationFormFields› ──▷ list[FieldModel]
+        """,
+        {"{module}": __name__},
+    )
     converter = get_converter(
         ApplicationFormFields,
         list[FieldModel],

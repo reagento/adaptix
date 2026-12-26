@@ -6,10 +6,10 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, NewType, Optional
 
-import pytest
 from tests_helpers import raises_exc, with_trail
+from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import Chain, P, ProviderNotFoundError, Retort, as_is_loader, loader, name_mapping
+from adaptix import Chain, P, Retort, as_is_loader, loader, name_mapping
 from adaptix._internal.compat import CompatExceptionGroup
 from adaptix.conversion import allow_unlinked_optional, get_converter, link, link_constant, link_function
 
@@ -207,10 +207,10 @@ def test_allow_unlinked_optional_permits_unlinked_field():
 
 
 def test_unlinked_optional_field_requires_explicit_policy():
-    # Control: the same conversion without the policy fails at converter build time
-    # (the error message names the unlinked field and points at the policy)
-    with pytest.raises(ProviderNotFoundError) as exc_info:
-        get_converter(
+    # Control: the same conversion without the policy fails at converter build time;
+    # the full error text names the unlinked field and points at the policy
+    raises_exc_text(
+        lambda: get_converter(
             ApiDevice,
             NetboxDevice,
             recipe=[
@@ -220,6 +220,14 @@ def test_unlinked_optional_field_requires_explicit_policy():
                 link_constant(P[NetboxDevice].interfaces, factory=list),
                 link_constant(P[NetboxDevice].storage, value=storage),
             ],
-        )
-    assert "NetboxDevice.notes" in str(exc_info.value)
-    assert "allow_unlinked_optional" in str(exc_info.value)
+        ),
+        """
+        adaptix.ProviderNotFoundError: Cannot produce converter for <Signature (src: {module}.ApiDevice, /) -> {module}.NetboxDevice>
+          × Cannot create top-level coercer
+          ╰──▷ Cannot create coercer for models. Linkings for some fields are not found
+             │ Linking: ‹src: ApiDevice› ──▷ NetboxDevice
+             ╰──▷ Cannot find paired field of ‹NetboxDevice.notes: Optional[str]› for linking
+                  Note: Current policy forbids unlinked optional fields, so you need to link it to another field or explicitly confirm the desire to skipping using `allow_unlinked_optional`
+        """,
+        {"{module}": __name__},
+    )
