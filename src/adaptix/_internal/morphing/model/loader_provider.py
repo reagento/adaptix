@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Set
+from collections.abc import Mapping, Sequence, Set
 from typing import Any
 
 from ...code_tools.compiler import BasicClosureCompiler, ClosureCompiler
@@ -46,7 +46,9 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
     def provide_loader(self, mediator: Mediator, request: LoaderRequest) -> Loader:
         shape = self._fetch_shape(mediator, request)
         name_layout = self._fetch_name_layout(mediator, request, shape)
-        field_loaders = self._fetch_field_loaders(mediator, request, shape)
+        skipped_fields = get_skipped_fields(shape, name_layout)
+        fields = [field for field in shape.fields if field.id not in skipped_fields]
+        field_loaders = self._fetch_field_loaders(mediator, request, fields)
         return mediator.cached_call(
             self._make_loader,
             shape=shape,
@@ -102,12 +104,13 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
         name_layout = self._fetch_name_layout(mediator, request, shape)
         skipped_fields = get_skipped_fields(shape, name_layout)
         self._validate_params(shape, name_layout, skipped_fields)
+        fields = [field for field in shape.fields if field.id not in skipped_fields]
 
         schema_gen = self._get_schema_gen(
             shape=shape,
             request=request,
-            field_name_to_json_schema=self._fetch_field_json_schemas(mediator, request, shape),
-            field_name_to_json_schema_of_default=self._fetch_field_json_schemas_of_default(mediator, request, shape),
+            field_name_to_json_schema=self._fetch_field_json_schemas(mediator, request, fields),
+            field_name_to_json_schema_of_default=self._fetch_field_json_schemas_of_default(mediator, request, fields),
         )
         return schema_gen.convert_crown(name_layout.crown)
 
@@ -129,25 +132,25 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
         self,
         mediator: Mediator,
         request: JSONSchemaRequest,
-        shape: InputShape,
+        fields: Sequence[InputField],
     ) -> Mapping[str, JSONSchema]:
         json_schemas = mediator.mandatory_provide_by_iterable(
             [
                 request.append_loc(input_field_to_loc(field))
-                for field in shape.fields
+                for field in fields
             ],
             lambda: "Cannot create JSON Schema for model. JSON Schemas for some fields cannot be created",
         )
-        return {field.id: json_schema for field, json_schema in zip(shape.fields, json_schemas, strict=True)}
+        return {field.id: json_schema for field, json_schema in zip(fields, json_schemas, strict=True)}
 
     def _fetch_field_json_schemas_of_default(
         self,
         mediator: Mediator,
         request: JSONSchemaRequest,
-        shape: InputShape,
+        fields: Sequence[InputField],
     ) -> Mapping[str, JSONValue]:
         fields_and_defaults: list[tuple[InputField, Any]] = []
-        for field in shape.fields:
+        for field in fields:
             loc_stack = request.loc_stack.append_with(input_field_to_loc(field))
             try:
                 default = get_json_schema_default(mediator, loc_stack, field.default)
@@ -237,16 +240,16 @@ class ModelLoaderProvider(LoaderProvider, JSONSchemaProvider):
         self,
         mediator: Mediator,
         request: LoaderRequest,
-        shape: InputShape,
+        fields: Sequence[InputField],
     ) -> Mapping[str, Loader]:
         loaders = mediator.mandatory_provide_by_iterable(
             [
                 request.append_loc(input_field_to_loc(field))
-                for field in shape.fields
+                for field in fields
             ],
             lambda: "Cannot create loader for model. Loaders for some fields cannot be created",
         )
-        return {field.id: loader for field, loader in zip(shape.fields, loaders, strict=True)}
+        return {field.id: loader for field, loader in zip(fields, loaders, strict=True)}
 
     def _validate_params(
         self,
