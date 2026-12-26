@@ -93,7 +93,7 @@ WEBHOOK_BODY = [
 ]
 
 
-def build_retort(default_retort):
+def make_retort(default_retort):
     return default_retort.extend(
         recipe=[
             name_mapping(
@@ -114,7 +114,7 @@ def build_retort(default_retort):
 
 @pytest.fixture
 def webhook_retort(default_retort):
-    return build_retort(default_retort)
+    return make_retort(default_retort)
 
 
 def test_webhook_list_is_loaded(webhook_retort):

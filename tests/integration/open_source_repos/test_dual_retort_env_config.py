@@ -111,13 +111,13 @@ def base_rich(default_retort):
     return default_retort.replace(strict_coercion=False)
 
 
-def build_retort(base) -> Retort:
+def make_retort(base) -> Retort:
     return base.extend(recipe=[*STRING_VALUE_LOADERS, *DEFAULT_DUMPERS])
 
 
 @pytest.fixture
 def dual_retort(base_fast, base_rich):
-    return DualRetort(build_retort(base_fast), lambda: build_retort(base_rich))
+    return DualRetort(make_retort(base_fast), lambda: make_retort(base_rich))
 
 
 ENV_DATA = {"port": "8080", "timeout": "1h30m", "workers": "4"}
@@ -131,13 +131,13 @@ def test_load_config_from_string_values(dual_retort):
 
 def test_fast_retort_is_used_on_happy_path(base_fast, base_rich):
     # The RICH retort must not be built unless an error happens
-    fresh = DualRetort(build_retort(base_fast), lambda: build_retort(base_rich))
+    fresh = DualRetort(make_retort(base_fast), lambda: make_retort(base_rich))
     fresh.load(ENV_DATA, ServerConfig)
     assert not fresh.rich_built
 
 
 def test_rich_retort_replays_failed_load(base_fast, base_rich):
-    fresh = DualRetort(build_retort(base_fast), lambda: build_retort(base_rich))
+    fresh = DualRetort(make_retort(base_fast), lambda: make_retort(base_rich))
     # The RICH retort was built lazily, only for the error path,
     # and its error carries the field-path trail
     raises_exc(

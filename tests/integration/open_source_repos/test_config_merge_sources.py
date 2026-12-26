@@ -67,7 +67,7 @@ def clean_not_parsed_fields(data):
     return {key: value for key, value in data.items() if value is not Special.NOT_LOADED}
 
 
-def build_retort(default_retort, error_check):
+def make_retort(default_retort, error_check):
     return default_retort.replace(strict_coercion=False).extend(
         recipe=[
             # Model level loader runs first and inspects the raw mapping
@@ -79,12 +79,12 @@ def build_retort(default_retort, error_check):
 
 @pytest.fixture
 def fail_retort(default_retort):
-    return build_retort(default_retort, check_not_parsed_fields)
+    return make_retort(default_retort, check_not_parsed_fields)
 
 
 @pytest.fixture
 def skip_retort(default_retort):
-    return build_retort(default_retort, clean_not_parsed_fields)
+    return make_retort(default_retort, clean_not_parsed_fields)
 
 
 # The merged source marks fields missing in all sources with the sentinel
