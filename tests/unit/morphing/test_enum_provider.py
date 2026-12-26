@@ -8,7 +8,7 @@ from tests_helpers import parametrize_bool, raises_exc, requires
 from tests_helpers.pytest_tools import raises_exc_text
 from tests_helpers.requirements import BEFORE_PY_315
 
-from adaptix import DebugTrail, NameStyle, Retort, dumper, enum_by_name, enum_by_value, flag_by_member_names
+from adaptix import DebugTrail, NameStyle, dumper, enum_by_name, enum_by_value, flag_by_member_names
 from adaptix._internal.morphing.load_error import (
     DuplicatedValuesLoadError,
     ExcludedTypeLoadError,
@@ -48,10 +48,8 @@ class FlagEnumWithSkippedBit(Flag):
     CASE_FOUR = 4
 
 
-def test_name_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_name_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort.extend(
         recipe=[
             enum_by_name(),
         ],
@@ -81,10 +79,8 @@ def test_name_provider(strict_coercion, debug_trail):
 
 
 @pytest.mark.parametrize("mapping_options", [{"name_style": NameStyle.CAMEL}, {"map": {"V1": "v1"}}])
-def test_name_provider_with_mapping(strict_coercion, debug_trail, mapping_options):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_name_provider_with_mapping(base_retort, strict_coercion, debug_trail, mapping_options):
+    retort = base_retort.extend(
         recipe=[
             enum_by_name(**mapping_options),
         ],
@@ -103,11 +99,8 @@ def test_name_provider_with_mapping(strict_coercion, debug_trail, mapping_option
 
 
 @pytest.mark.parametrize("enum_cls", [MyEnum, MyEnumWithMissingHook])
-def test_exact_value_provider(strict_coercion, debug_trail, enum_cls):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_exact_value_provider(base_retort, strict_coercion, debug_trail, enum_cls):
+    retort = base_retort
 
     loader = retort.get_loader(enum_cls)
 
@@ -133,11 +126,8 @@ def test_exact_value_provider(strict_coercion, debug_trail, enum_cls):
     assert dumper(enum_cls.V1) == "1"
 
 
-def test_exact_value_provider_int_enum(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_exact_value_provider_int_enum(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
     int_enum_loader = retort.get_loader(MyIntEnum)
 
     assert int_enum_loader(1) == MyIntEnum.V1
@@ -153,11 +143,9 @@ def test_exact_value_provider_int_enum(strict_coercion, debug_trail):
     )
 
 
-def test_exact_value_optimization(strict_coercion):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=DebugTrail.DISABLE,
-    )
+def test_exact_value_optimization(base_retort):
+    # The test checks the loader name, so it needs the trail rendering wrapper disabled.
+    retort = base_retort.replace(debug_trail=DebugTrail.DISABLE)
     assert retort.get_loader(MyEnum).__name__ == "enum_exact_loader_v2m"
     assert retort.get_loader(MyEnumWithMissingHook).__name__ == "enum_exact_loader"
 
@@ -166,10 +154,8 @@ def custom_string_dumper(value: str):
     return "PREFIX " + value
 
 
-def test_value_provider(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_value_provider(base_retort, strict_coercion, debug_trail):
+    retort = base_retort.extend(
         recipe=[
             enum_by_value(MyEnum, tp=str),
             dumper(str, custom_string_dumper),
@@ -198,11 +184,8 @@ def test_value_provider(strict_coercion, debug_trail):
     assert enum_dumper(MyEnum.V1) == "PREFIX 1"
 
 
-def test_flag_by_exact_value(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_flag_by_exact_value(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     loader = retort.get_loader(FlagEnum)
     assert loader(1) == FlagEnum.CASE_ONE
@@ -222,11 +205,8 @@ def test_flag_by_exact_value(strict_coercion, debug_trail):
 
 
 @pytest.mark.parametrize("data", [{"data": 1}, "1", [1], None])
-def test_flag_by_exact_value_loader_with_bad_types(strict_coercion, debug_trail, data):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_flag_by_exact_value_loader_with_bad_types(base_retort, strict_coercion, debug_trail, data):
+    retort = base_retort
     loader = retort.get_loader(FlagEnum)
     raises_exc(TypeLoadError(int, data), lambda: loader(data))
 
@@ -236,11 +216,8 @@ class FlagEnumWithNegativeValue(Flag):
 
 
 @requires(BEFORE_PY_315)
-def test_flag_by_exact_value_loader_creation_fail(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
-    )
+def test_flag_by_exact_value_loader_creation_fail(base_retort, strict_coercion, debug_trail):
+    retort = base_retort
 
     @dataclass
     class SomeClass:
@@ -264,11 +241,9 @@ def test_flag_by_exact_value_loader_creation_fail(strict_coercion, debug_trail):
 
 @parametrize_bool("allow_single_value", "allow_duplicates", "allow_compound")
 def test_flag_by_member_names(
-    strict_coercion, debug_trail, allow_single_value, allow_duplicates, allow_compound,
+    base_retort, allow_single_value, allow_duplicates, allow_compound,
 ):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+    retort = base_retort.extend(
         recipe=[
             flag_by_member_names(
                 allow_single_value=allow_single_value,
@@ -332,11 +307,9 @@ def test_flag_by_member_names(
 
 @parametrize_bool("allow_single_value", "allow_duplicates", "allow_compound")
 def test_flag_by_member_names_with_bad_types(
-    strict_coercion, debug_trail, allow_single_value, allow_duplicates, allow_compound,
+    base_retort, strict_coercion, allow_single_value, allow_duplicates, allow_compound,
 ):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+    retort = base_retort.extend(
         recipe=[
             flag_by_member_names(
                 allow_single_value=allow_single_value,
@@ -377,10 +350,8 @@ def test_flag_by_member_names_with_bad_types(
     )
 
 
-def test_flag_by_member_names_with_mapping(strict_coercion, debug_trail):
-    retort = Retort(
-        strict_coercion=strict_coercion,
-        debug_trail=debug_trail,
+def test_flag_by_member_names_with_mapping(base_retort, strict_coercion, debug_trail):
+    retort = base_retort.extend(
         recipe=[
             flag_by_member_names(
                 name_style=NameStyle.CAMEL,

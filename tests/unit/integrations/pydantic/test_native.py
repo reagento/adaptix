@@ -1,7 +1,6 @@
 from pydantic import BaseModel, ValidationError
 from tests_helpers import raises_exc, with_cause
 
-from adaptix import Retort
 from adaptix._internal.integrations.pydantic.native import native_pydantic
 from adaptix._internal.morphing.load_error import LoadError
 
@@ -12,12 +11,12 @@ def create_stub_validation_error():
     return error
 
 
-def test_without_params():
+def test_without_params(base_retort):
     class MyModel(BaseModel):
         a: int
         b: str
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[native_pydantic(MyModel)],
     )
 
@@ -31,12 +30,12 @@ def test_without_params():
     assert dumper_(MyModel(a=1, b="value")) == {"a": 1, "b": "value"}
 
 
-def test_with_params():
+def test_with_params(base_retort):
     class MyModel(BaseModel):
         a: int
         b: str
 
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[
             native_pydantic(
                 MyModel,

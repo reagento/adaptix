@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from adaptix import P, Retort, name_mapping
+from adaptix import P, name_mapping
 
 
 @dataclass
@@ -10,8 +10,8 @@ class Foo:
     c: str = ""
 
 
-def test_str_predicates_at_params():
-    retort1 = Retort(
+def test_str_predicates_at_params(base_retort):
+    retort1 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=["a", "c"],
@@ -20,7 +20,7 @@ def test_str_predicates_at_params():
     )
     assert retort1.dump(Foo()) == {"b": 0}
 
-    retort2 = Retort(
+    retort2 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=P["a", "c"],
@@ -29,7 +29,7 @@ def test_str_predicates_at_params():
     )
     assert retort2.dump(Foo()) == {"b": 0}
 
-    retort3 = Retort(
+    retort3 = base_retort.extend(
         recipe=[
             name_mapping(
                 only=~P["a", "c"],
@@ -39,8 +39,8 @@ def test_str_predicates_at_params():
     assert retort3.dump(Foo()) == {"b": 0}
 
 
-def test_tp_predicates_at_params():
-    retort1 = Retort(
+def test_tp_predicates_at_params(base_retort):
+    retort1 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=int,
@@ -49,7 +49,7 @@ def test_tp_predicates_at_params():
     )
     assert retort1.dump(Foo()) == {"c": ""}
 
-    retort2 = Retort(
+    retort2 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=[int],
@@ -58,7 +58,7 @@ def test_tp_predicates_at_params():
     )
     assert retort2.dump(Foo()) == {"c": ""}
 
-    retort3 = Retort(
+    retort3 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=P[int],
@@ -68,8 +68,8 @@ def test_tp_predicates_at_params():
     assert retort3.dump(Foo()) == {"c": ""}
 
 
-def test_tp_and_str_predicates_at_params():
-    retort1 = Retort(
+def test_tp_and_str_predicates_at_params(base_retort):
+    retort1 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=P[int] & ~P["b"],
@@ -86,8 +86,8 @@ class Bar:
     c: str = ""
 
 
-def test_stacked_predicates_at_params():
-    retort1 = Retort(
+def test_stacked_predicates_at_params(base_retort):
+    retort1 = base_retort.extend(
         recipe=[
             name_mapping(
                 skip=P[Foo].b,

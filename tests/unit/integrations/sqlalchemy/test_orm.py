@@ -32,6 +32,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# The retort is baked into column definitions at module level
 retort = Retort()
 
 

@@ -2,16 +2,14 @@ from dataclasses import dataclass
 
 from tests_helpers.morphing import JSONSchemaOptItem, assert_morphing
 
-from adaptix import Retort
-
 
 @dataclass
 class Empty:
     pass
 
 
-def test_simple(accum):
-    retort = Retort(recipe=[accum])
+def test_simple(base_retort):
+    retort = base_retort
 
     assert_morphing(
         retort=retort,

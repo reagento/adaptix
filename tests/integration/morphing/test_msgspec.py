@@ -3,15 +3,13 @@ from typing import ClassVar, Generic, TypeVar
 from msgspec import Struct, field
 from tests_helpers.morphing import JSONSchemaOptItem, assert_morphing
 
-from adaptix import Retort
 
-
-def test_basic(accum):
+def test_basic(base_retort):
     class MyModel(Struct):
         f1: int
         f2: str
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
 
     assert_morphing(
         retort=retort,
@@ -41,13 +39,13 @@ def test_basic(accum):
 T = TypeVar("T")
 
 
-def test_all_field_kinds(accum):
+def test_all_field_kinds(base_retort):
     class MyModel(Struct, Generic[T]):
         a: int
         b: T
         c: str = field(default="c", name="_c")
         d: ClassVar[float] = 2.11
 
-    retort = Retort(recipe=[accum])
+    retort = base_retort
     assert retort.load({"a": 0, "b": 3}, MyModel[int]) == MyModel(a=0, b=3)
     assert retort.dump(MyModel(a=0, b=True), MyModel[bool]) == {"a": 0, "b": True, "c": "c"}

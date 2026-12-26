@@ -6,7 +6,7 @@ import pytest
 from dirty_equals import IsInstance
 from tests_helpers.pytest_tools import raises_exc_text
 
-from adaptix import DebugTrail, NameStyle, Provider, Retort, name_mapping
+from adaptix import NameStyle, Provider, Retort, name_mapping
 from adaptix._internal.model_tools.definitions import (
     BaseField,
     BaseShape,
@@ -74,6 +74,7 @@ class Stub:
 
 
 def make_layouts(
+    base_retort: Retort,
     *fields_or_providers: Union[TestField, Provider],
 ) -> Layouts:
     fields = [element for element in fields_or_providers if isinstance(element, TestField)]
@@ -119,15 +120,12 @@ def make_layouts(
         ),
         overridden_types=frozenset(fld.id for fld in fields),
     )
-    retort = Retort(
+    retort = base_retort.extend(
         recipe=[
             *providers,
             ValueProvider(InputShapeRequest, input_shape),
             ValueProvider(OutputShapeRequest, output_shape),
         ],
-    ).replace(
-        strict_coercion=True,
-        debug_trail=DebugTrail.ALL,
     )
     retort.get_loader(Stub)
     retort.get_dumper(Stub)
@@ -169,8 +167,9 @@ DEFAULT_NAME_MAPPING = name_mapping(
 )
 
 
-def test_default_parameters():
+def test_default_parameters(base_retort):
     layouts = make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b_"),
         TestField("c_", default=DefaultValue(0)),
@@ -203,10 +202,12 @@ def test_default_parameters():
 
 
 def assert_flat_name_mapping(
+    base_retort: Retort,
     provider: Provider,
     mapping: Dict[str, Optional[str]],
 ):
     layouts = make_layouts(
+        base_retort,
         *[
             TestField(field_name, is_required=False)
             for field_name in mapping
@@ -224,8 +225,9 @@ def assert_flat_name_mapping(
     }
 
 
-def test_name_mutating():
+def test_name_mutating(base_retort):
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             map={},
             trim_trailing_underscore=True,
@@ -239,6 +241,7 @@ def test_name_mutating():
         },
     )
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             map={},
             trim_trailing_underscore=False,
@@ -252,6 +255,7 @@ def test_name_mutating():
         },
     )
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             map={"a": "z"},
             trim_trailing_underscore=True,
@@ -265,6 +269,7 @@ def test_name_mutating():
         },
     )
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             map={"a": "z", "c_": "y"},
             trim_trailing_underscore=True,
@@ -279,8 +284,9 @@ def test_name_mutating():
     )
 
 
-def test_name_filtering():
+def test_name_filtering(base_retort):
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             skip=["a", "xxx"],
             only=P.ANY,
@@ -293,6 +299,7 @@ def test_name_filtering():
         },
     )
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             skip=[],
             only=["a"],
@@ -305,6 +312,7 @@ def test_name_filtering():
         },
     )
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             skip=["b"],
             only=P.ANY,
@@ -317,6 +325,7 @@ def test_name_filtering():
         },
     )
     assert_flat_name_mapping(
+        base_retort,
         name_mapping(
             skip=["b"],
             only=["a", "b"],
@@ -330,8 +339,9 @@ def test_name_filtering():
     )
 
 
-def test_as_list():
+def test_as_list(base_retort):
     assert make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b"),
         name_mapping(
@@ -362,6 +372,7 @@ def test_as_list():
     )
 
     assert make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b"),
         TestField("c"),
@@ -398,8 +409,9 @@ def test_as_list():
     )
 
 
-def test_map_via_pred():
+def test_map_via_pred(base_retort):
     assert make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b"),
         TestField("c"),
@@ -449,8 +461,9 @@ def my_func_mapper(shape: BaseShape, field: BaseField):
     return "$" + field.id
 
 
-def test_map_via_func():
+def test_map_via_func(base_retort):
     assert make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b"),
         TestField("c"),
@@ -486,8 +499,9 @@ def test_map_via_func():
     )
 
 
-def test_map_to_none():
+def test_map_to_none(base_retort):
     assert make_layouts(
+        base_retort,
         TestField("a", is_required=False),
         TestField("b", is_required=False),
         TestField("c", is_required=False),
@@ -521,8 +535,9 @@ def test_map_to_none():
     )
 
 
-def test_gaps_filling():
+def test_gaps_filling(base_retort):
     assert make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b"),
         name_mapping(
@@ -557,8 +572,9 @@ def test_gaps_filling():
     )
 
 
-def test_structure_flattening():
+def test_structure_flattening(base_retort):
     assert make_layouts(
+        base_retort,
         TestField("a"),
         TestField("b"),
         TestField("c"),
@@ -635,8 +651,9 @@ def test_structure_flattening():
     )
 
 
-def test_omit_default():
+def test_omit_default(base_retort):
     layouts = make_layouts(
+        base_retort,
         TestField("a_", default=NoDefault()),
         TestField("b_", default=DefaultValue(0)),
         TestField("c_", default=DefaultFactory(list)),
@@ -662,6 +679,7 @@ def test_omit_default():
     )
 
     layouts = make_layouts(
+        base_retort,
         TestField("a_", default=NoDefault()),
         TestField("b_", default=DefaultValue(0)),
         TestField("c_", default=DefaultFactory(list)),
@@ -735,8 +753,9 @@ def my_saturator(obj, extra):
         ),
     ],
 )
-def test_input_extra_dict(extra_in, extra_policy, extra_move):
+def test_input_extra_dict(base_retort, extra_in, extra_policy, extra_move):
     layouts = make_layouts(
+        base_retort,
         TestField("a"),
         name_mapping(
             extra_in=extra_in,
@@ -788,8 +807,9 @@ def my_extractor(obj):
         ),
     ],
 )
-def test_output_extra_dict(extra_out, extra_move):
+def test_output_extra_dict(base_retort, extra_out, extra_move):
     layouts = make_layouts(
+        base_retort,
         TestField("a"),
         name_mapping(
             extra_out=extra_out,
@@ -808,8 +828,9 @@ def test_output_extra_dict(extra_out, extra_move):
     )
 
 
-def test_extra_at_list():
+def test_extra_at_list(base_retort):
     layouts = make_layouts(
+        base_retort,
         TestField("a"),
         name_mapping(
             map={
@@ -841,6 +862,7 @@ def test_extra_at_list():
     )
 
     layouts = make_layouts(
+        base_retort,
         TestField("a"),
         name_mapping(
             map={
@@ -873,6 +895,7 @@ def test_extra_at_list():
 
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a"),
             TestField("b"),
             name_mapping(
@@ -897,9 +920,10 @@ def test_extra_at_list():
     )
 
 
-def test_required_field_skip():
+def test_required_field_skip(base_retort):
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a", is_required=True),
             TestField("b", is_required=True),
             name_mapping(
@@ -919,9 +943,10 @@ def test_required_field_skip():
     )
 
 
-def test_inconsistent_path_elements():
+def test_inconsistent_path_elements(base_retort):
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a", is_required=True),
             TestField("b", is_required=True),
             name_mapping(
@@ -944,9 +969,10 @@ def test_inconsistent_path_elements():
     )
 
 
-def test_duplicated_path_one_group():
+def test_duplicated_path_one_group(base_retort):
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a"),
             TestField("b"),
             name_mapping(
@@ -970,9 +996,10 @@ def test_duplicated_path_one_group():
     )
 
 
-def test_duplicated_path_three_groups():
+def test_duplicated_path_three_groups(base_retort):
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a"),
             TestField("b"),
             TestField("c"),
@@ -1006,9 +1033,10 @@ def test_duplicated_path_three_groups():
     )
 
 
-def test_optional_field_at_list():
+def test_optional_field_at_list(base_retort):
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a", is_required=True),
             TestField("b", is_required=False),
             name_mapping(
@@ -1032,9 +1060,10 @@ def test_optional_field_at_list():
     )
 
 
-def test_one_path_is_prefix_of_another():
+def test_one_path_is_prefix_of_another(base_retort):
     raises_exc_text(
         lambda: make_layouts(
+        base_retort,
             TestField("a", is_required=True),
             TestField("b", is_required=True),
             TestField("c", is_required=True),
@@ -1062,8 +1091,9 @@ def test_one_path_is_prefix_of_another():
     )
 
 
-def test_chaining_priority():
+def test_chaining_priority(base_retort):
     layouts = make_layouts(
+        base_retort,
         TestField("a"),
         name_mapping(
             map={
@@ -1095,8 +1125,9 @@ def test_chaining_priority():
     )
 
 
-def test_ellipsis_replacing_str_key():
+def test_ellipsis_replacing_str_key(base_retort):
     layouts = make_layouts(
+        base_retort,
         TestField("a_"),
         TestField("b"),
         name_mapping(
@@ -1141,8 +1172,9 @@ def test_ellipsis_replacing_str_key():
     )
 
 
-def test_ellipsis_replacing_int_key():
+def test_ellipsis_replacing_int_key(base_retort):
     layouts = make_layouts(
+        base_retort,
         TestField("a_"),
         TestField("b"),
         name_mapping(
@@ -1186,8 +1218,9 @@ def test_ellipsis_replacing_int_key():
     )
 
 
-def test_empty_models_dict():
+def test_empty_models_dict(base_retort):
     layouts = make_layouts(
+        base_retort,
         DEFAULT_NAME_MAPPING,
     )
     assert layouts == Layouts(
@@ -1208,8 +1241,9 @@ def test_empty_models_dict():
     )
 
 
-def test_empty_models_list():
+def test_empty_models_list(base_retort):
     layouts = make_layouts(
+        base_retort,
         name_mapping(as_list=True),
         DEFAULT_NAME_MAPPING,
     )

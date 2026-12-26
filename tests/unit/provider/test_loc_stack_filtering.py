@@ -8,7 +8,7 @@ import pytest
 from tests_helpers import full_match
 from tests_helpers.misc import create_mediator
 
-from adaptix import Chain, P, Retort, loader
+from adaptix import Chain, P, loader
 from adaptix._internal.common import TypeHint
 from adaptix._internal.model_tools.definitions import NoDefault
 from adaptix._internal.provider.loc_stack_filtering import (
@@ -283,8 +283,8 @@ def plus_two(data):
     return data + 2
 
 
-def test_request_pattern_generic_arg_dict_override():
-    retort = Retort(
+def test_request_pattern_generic_arg_dict_override(base_retort):
+    retort = base_retort.extend(
         recipe=[
             loader(P[Dict].generic_arg(0, int), plus_one, Chain.LAST),
             loader(P[Dict].generic_arg(1, int), plus_two, Chain.LAST),

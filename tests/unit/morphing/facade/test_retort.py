@@ -1,42 +1,37 @@
 import pytest
 from tests_helpers import PlaceholderProvider, full_match
 
-from adaptix import DebugTrail, Retort
+from adaptix import DebugTrail
 
 
-def test_retort_replace():
-    retort1 = Retort(debug_trail=DebugTrail.DISABLE)
-    replaced_retort1 = retort1.replace(debug_trail=DebugTrail.ALL)
+def test_retort_replace(base_retort):
+    retort = base_retort.extend(recipe=[PlaceholderProvider(1)])
+    replaced_retort = retort.replace(debug_trail=DebugTrail.ALL, strict_coercion=True)
 
-    assert replaced_retort1._debug_trail == DebugTrail.ALL
-    assert not replaced_retort1._loader_cache
-    assert not replaced_retort1._dumper_cache
-
-    retort2 = Retort(strict_coercion=False)
-    replaced_retort2 = retort2.replace(strict_coercion=True)
-
-    assert replaced_retort2._strict_coercion is True
-    assert not replaced_retort2._loader_cache
-    assert not replaced_retort2._dumper_cache
+    assert replaced_retort._debug_trail == DebugTrail.ALL
+    assert replaced_retort._strict_coercion is True
+    assert not replaced_retort._loader_cache
+    assert not replaced_retort._dumper_cache
 
 
-def test_retort_extend():
-    retort = Retort(recipe=[PlaceholderProvider(1)])
-    recipe_before_extend = tuple(retort._get_full_recipe())
+def test_retort_extend(base_retort):
+    recipe_before_extend = tuple(base_retort._get_full_recipe())
     to_extend = (PlaceholderProvider(2), PlaceholderProvider(3))
-    extended_retort = retort.extend(recipe=to_extend)
+    extended_retort = base_retort.extend(recipe=to_extend)
 
-    assert retort._get_full_recipe() == recipe_before_extend
-    assert extended_retort._get_full_recipe()[1:len(to_extend)+1] == to_extend
+    assert base_retort._get_full_recipe() == recipe_before_extend
+    # Extended providers are put before the recipe of the original retort
+    assert extended_retort._get_full_recipe()[1:len(to_extend) + 1] == to_extend
+    assert len(extended_retort._get_full_recipe()) == len(recipe_before_extend) + len(to_extend)
     assert not extended_retort._loader_cache
     assert not extended_retort._dumper_cache
 
 
-def test_hashability():
-    hash(Retort())
+def test_hashability(base_retort):
+    hash(base_retort)
 
 
-def test_generic_class_inferring():
+def test_generic_class_inferring(base_retort):
     with pytest.raises(
         ValueError,
         match=full_match(
@@ -44,4 +39,4 @@ def test_generic_class_inferring():
             " you have to explicitly pass the type of object",
         ),
     ):
-        Retort().dump([1, 2, 3])
+        base_retort.dump([1, 2, 3])

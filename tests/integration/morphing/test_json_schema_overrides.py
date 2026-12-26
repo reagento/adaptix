@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from tests_helpers import raises_exc
 from tests_helpers.morphing import JSONSchemaOptItem, assert_morphing
 
-from adaptix import Chain, P, ProviderNotFoundError, Retort, dumper, json_schema, loader
+from adaptix import Chain, P, ProviderNotFoundError, dumper, json_schema, loader
 from adaptix._internal.definitions import Direction
 from adaptix._internal.morphing.facade.func import DIALECT_2020_12, generate_json_schema
 from adaptix._internal.morphing.json_schema.definitions import JSONSchema
@@ -52,11 +52,11 @@ def _product_schema_with_str_def(*, name_prop: dict, price_prop: dict, def_name:
     }
 
 
-def test_json_schema_explicit_replaces_inferred():
+def test_json_schema_explicit_replaces_inferred(base_retort):
     # explicit override is applied verbatim, even though it no longer matches
     # the field's actual (str) load/dump behavior -- that mismatch is the point of this test,
     # so it can't go through assert_morphing's data round-trip + jsonschema validation.
-    retort = Retort(recipe=[
+    retort = base_retort.extend(recipe=[
         json_schema(P[Product].name, JSONSchema(type=JSONSchemaType.INTEGER)),
     ])
     schema = generate_json_schema(retort, Product, Direction.INPUT)
@@ -64,8 +64,8 @@ def test_json_schema_explicit_replaces_inferred():
     assert schema["$defs"]["Product"]["properties"]["name"] == {"type": "integer"}
 
 
-def test_json_schema_explicit_empty_schema():
-    retort = Retort(recipe=[
+def test_json_schema_explicit_empty_schema(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(str, JSONSchema()),
     ])
 
@@ -78,8 +78,8 @@ def test_json_schema_explicit_empty_schema():
     )
 
 
-def test_json_schema_explicit_with_title_and_description():
-    retort = Retort(recipe=[
+def test_json_schema_explicit_with_title_and_description(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(P[Product].price, JSONSchema(title="Price", description="Product price")),
     ])
 
@@ -95,8 +95,8 @@ def test_json_schema_explicit_with_title_and_description():
     )
 
 
-def test_keep_json_schema_preserves_inferred_schema():
-    retort = Retort(recipe=[json_schema(str, KeepJSONSchema())])
+def test_keep_json_schema_preserves_inferred_schema(base_retort):
+    retort = base_retort.extend(recipe=[json_schema(str, KeepJSONSchema())])
 
     assert_morphing(
         retort=retort,
@@ -107,8 +107,8 @@ def test_keep_json_schema_preserves_inferred_schema():
     )
 
 
-def test_erase_json_schema_on_loader_raises_error():
-    retort = Retort(recipe=[
+def test_erase_json_schema_on_loader_raises_error(base_retort):
+    retort = base_retort.extend(recipe=[
         loader(str, lambda x: x, json_schema=EraseJSONSchema()),
     ])
 
@@ -124,8 +124,8 @@ def test_erase_json_schema_on_loader_raises_error():
     )
 
 
-def test_erase_json_schema_on_dumper_raises_error():
-    retort = Retort(recipe=[
+def test_erase_json_schema_on_dumper_raises_error(base_retort):
+    retort = base_retort.extend(recipe=[
         dumper(str, lambda x: x, json_schema=EraseJSONSchema()),
     ])
 
@@ -141,8 +141,8 @@ def test_erase_json_schema_on_dumper_raises_error():
     )
 
 
-def test_patch_merge_with_adds_description():
-    retort = Retort(recipe=[
+def test_patch_merge_with_adds_description(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(
             P[Product].name,
             JSONSchemaPatch().merge_with(JSONSchema(description="The product name"), Chain.LAST),
@@ -161,8 +161,8 @@ def test_patch_merge_with_adds_description():
     )
 
 
-def test_patch_merge_with_chain_first_overrides_inferred():
-    retort = Retort(recipe=[
+def test_patch_merge_with_chain_first_overrides_inferred(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(
             P[Product].price,
             JSONSchemaPatch().merge_with(JSONSchema(type=JSONSchemaType.STRING), Chain.FIRST),
@@ -173,8 +173,8 @@ def test_patch_merge_with_chain_first_overrides_inferred():
     assert schema["$defs"]["Product"]["properties"]["price"] == {"type": "string"}
 
 
-def test_patch_merge_with_chain_last_base_wins_over_conflicting_override():
-    retort = Retort(recipe=[
+def test_patch_merge_with_chain_last_base_wins_over_conflicting_override(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(
             P[Product].name,
             JSONSchemaPatch().merge_with(JSONSchema(type=JSONSchemaType.INTEGER), Chain.LAST),
@@ -193,8 +193,8 @@ def test_patch_merge_with_chain_last_base_wins_over_conflicting_override():
     )
 
 
-def test_patch_replace_title():
-    retort = Retort(recipe=[
+def test_patch_replace_title(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(
             P[Product].name,
             JSONSchemaPatch().replace("title", lambda _: "CustomTitle"),
@@ -213,8 +213,8 @@ def test_patch_replace_title():
     )
 
 
-def test_json_schema_inline_embeds_directly():
-    retort = Retort(recipe=[json_schema(str, inline=True)])
+def test_json_schema_inline_embeds_directly(base_retort):
+    retort = base_retort.extend(recipe=[json_schema(str, inline=True)])
 
     assert_morphing(
         retort=retort,
@@ -225,8 +225,8 @@ def test_json_schema_inline_embeds_directly():
     )
 
 
-def test_json_schema_not_inline_uses_ref():
-    retort = Retort(recipe=[json_schema(str, inline=False)])
+def test_json_schema_not_inline_uses_ref(base_retort):
+    retort = base_retort.extend(recipe=[json_schema(str, inline=False)])
 
     assert_morphing(
         retort=retort,
@@ -241,8 +241,8 @@ def test_json_schema_not_inline_uses_ref():
     )
 
 
-def test_json_schema_pinned_ref():
-    retort = Retort(recipe=[json_schema(str, ref="MyString", inline=False)])
+def test_json_schema_pinned_ref(base_retort):
+    retort = base_retort.extend(recipe=[json_schema(str, ref="MyString", inline=False)])
 
     assert_morphing(
         retort=retort,
@@ -257,8 +257,8 @@ def test_json_schema_pinned_ref():
     )
 
 
-def test_loader_custom_json_schema_kwarg_reflected_in_schema():
-    retort = Retort(recipe=[
+def test_loader_custom_json_schema_kwarg_reflected_in_schema(base_retort):
+    retort = base_retort.extend(recipe=[
         loader(str, str, json_schema=JSONSchema(type=JSONSchemaType.STRING, title="CustomStr")),
     ])
 
@@ -274,8 +274,8 @@ def test_loader_custom_json_schema_kwarg_reflected_in_schema():
     )
 
 
-def test_multiple_overrides_on_different_fields():
-    retort = Retort(recipe=[
+def test_multiple_overrides_on_different_fields(base_retort):
+    retort = base_retort.extend(recipe=[
         json_schema(P[Product].name, JSONSchema(title="Name")),
         json_schema(P[Product].price, JSONSchema(title="Price")),
     ])

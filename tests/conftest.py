@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 
 import pytest
-from tests_helpers import ByTrailSelector, ModelSpecSchema, cond_list, parametrize_model_spec
+from tests_helpers import ByTrailSelector, DebugCtx, ModelSpecSchema, cond_list, parametrize_model_spec
 
-from adaptix import DebugTrail
+from adaptix import DebugTrail, Retort
 from adaptix._internal import feature_requirement
 from adaptix._internal.feature_requirement import (
     HAS_ATTRS_PKG,
@@ -13,6 +13,7 @@ from adaptix._internal.feature_requirement import (
     HAS_PYDANTIC_PKG,
     HAS_SQLALCHEMY_PKG,
 )
+from adaptix._internal.morphing.model.basic_gen import CodeGenAccumulator
 
 # Collect all requirements defined in the `feature_requirement` module
 REQUIREMENT_BY_NAME = {
@@ -63,6 +64,35 @@ def debug_trail(request):
 @pytest.fixture
 def trail_select(debug_trail):
     return ByTrailSelector(debug_trail)
+
+
+@pytest.fixture
+def debug_ctx() -> DebugCtx:
+    """Code generation accumulator that the test can access.
+
+    The very same accumulator is added to the ``base_retort`` recipe,
+    so the test can inspect the generated code through it.
+    """
+
+    return DebugCtx(CodeGenAccumulator())
+
+
+@pytest.fixture
+def base_retort(debug_ctx, strict_coercion, debug_trail) -> Retort:
+    """The retort that must be used by all tests.
+
+    It is parametrized with ``strict_coercion`` and ``debug_trail``,
+    and the accumulator from the ``debug_ctx`` fixture is automatically
+    added to its recipe, so tests must not add it themselves.
+
+    Use ``base_retort.extend(recipe=[...])`` to add providers to the recipe.
+    """
+
+    return Retort(
+        recipe=[debug_ctx.accum],
+        strict_coercion=strict_coercion,
+        debug_trail=debug_trail,
+    )
 
 
 @pytest.fixture
