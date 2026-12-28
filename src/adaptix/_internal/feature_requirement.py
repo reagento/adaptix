@@ -197,5 +197,7 @@ HAS_SQLALCHEMY_PKG = DistributionRequirement("sqlalchemy")
 HAS_SUPPORTED_PYDANTIC_PKG = DistributionVersionRequirement("pydantic", "2.1.0")
 HAS_PYDANTIC_PKG = DistributionRequirement("pydantic")
 
+HAS_TYPING_EXTENSIONS_PKG = DistributionRequirement("typing_extensions")
+
 IS_CPYTHON = PythonImplementationRequirement("cpython")
 IS_PYPY = PythonImplementationRequirement("pypy")

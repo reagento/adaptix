@@ -1,10 +1,12 @@
 import typing
+from dataclasses import replace
 from types import MappingProxyType
 from typing import Annotated, TypedDict
 
+import pytest
 from tests_helpers import requires
 
-from adaptix._internal.feature_requirement import HAS_TYPED_DICT_REQUIRED
+from adaptix._internal.feature_requirement import HAS_TYPED_DICT_REQUIRED, HAS_TYPING_EXTENSIONS_PKG
 from adaptix._internal.model_tools.definitions import (
     InputField,
     InputShape,
@@ -200,6 +202,24 @@ def test_non_total():
                 overridden_types=frozenset({}),
             ),
         )
+    )
+
+
+@requires(HAS_TYPING_EXTENSIONS_PKG)
+@pytest.mark.parametrize("model", [Foo, Bar])
+def test_typing_extensions(model):
+    import typing_extensions
+
+    class ExtModel(typing_extensions.TypedDict, total=model.__total__):
+        a: int
+        b: str
+        c: "bool"
+
+    shape = get_typed_dict_shape(model)
+    assert (
+        get_typed_dict_shape(ExtModel)
+        ==
+        replace(shape, input=replace(shape.input, constructor=ExtModel))
     )
 
 

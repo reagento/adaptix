@@ -3,7 +3,7 @@ import typing
 from typing import Annotated, Any, ForwardRef, Generic, NewType, Protocol, TypedDict, TypeVar, Union
 
 from ..common import TypeHint, VarTuple
-from ..feature_requirement import HAS_PY_312, HAS_PY_313, HAS_PY_314
+from ..feature_requirement import HAS_PY_312, HAS_PY_313, HAS_PY_314, HAS_TYPING_EXTENSIONS_PKG
 from .constants import BUILTIN_ORIGIN_TO_TYPEVARS
 from .fundamentals import get_generic_args, get_type_vars, strip_alias
 
@@ -23,7 +23,17 @@ def is_new_type(tp) -> bool:
     return isinstance(tp, _NEW_TYPE_CLS)
 
 
-_TYPED_DICT_MCS = type(types.new_class("_TypedDictSample", (TypedDict,), {}))
+def _get_typed_dict_mcs(typed_dict) -> type:
+    return type(types.new_class("_TypedDictSample", (typed_dict,), {}))
+
+
+_TYPED_DICT_MCS: VarTuple[type] = (_get_typed_dict_mcs(TypedDict),)
+
+if HAS_TYPING_EXTENSIONS_PKG:
+    import typing_extensions
+
+    # typing_extensions has its own metaclass unless it re-exports TypedDict from typing
+    _TYPED_DICT_MCS += (_get_typed_dict_mcs(typing_extensions.TypedDict),)
 
 
 def is_typed_dict_class(tp) -> bool:
