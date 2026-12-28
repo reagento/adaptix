@@ -1,5 +1,12 @@
 from ._internal.common import Dumper, Loader, TypeHint
 from ._internal.definitions import DebugTrail
+from ._internal.model_tools.definitions import (
+    Default,
+    DefaultFactory,
+    DefaultFactoryWithSelf,
+    DefaultValue,
+    NoDefault,
+)
 from ._internal.morphing.facade.func import dump, load
 from ._internal.morphing.facade.provider import (
     as_is_dumper,
@@ -54,6 +61,10 @@ __all__ = (
     "CannotProvide",
     "Chain",
     "DebugTrail",
+    "Default",
+    "DefaultFactory",
+    "DefaultFactoryWithSelf",
+    "DefaultValue",
     "Dumper",
     "ExtraCollect",
     "ExtraForbid",
@@ -67,6 +78,7 @@ __all__ = (
     "LocStackPattern",
     "Mediator",
     "NameStyle",
+    "NoDefault",
     "Omittable",
     "Omitted",
     "P",
