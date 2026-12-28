@@ -1,0 +1,1 @@
+Exported ``Default``, ``NoDefault``, ``DefaultValue``, ``DefaultFactory`` and ``DefaultFactoryWithSelf`` from ``adaptix`` so the ``default`` argument of ``with_property`` can be built.
