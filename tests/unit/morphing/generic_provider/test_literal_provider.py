@@ -98,6 +98,73 @@ def test_coercion_with_none(base_retort):
     assert loader(None) is None
 
 
+@pytest.mark.parametrize("bool_first", [True, False])
+def test_equal_cases_of_different_types_at_one_retort(base_retort, strict_coercion, bool_first):
+    if bool_first:
+        bool_loader = base_retort.get_loader(Literal[True])
+        int_loader = base_retort.get_loader(Literal[1])
+    else:
+        int_loader = base_retort.get_loader(Literal[1])
+        bool_loader = base_retort.get_loader(Literal[True])
+
+    assert bool_loader(True) is True
+    assert _is_exact_one(int_loader(1))
+
+    if strict_coercion:
+        raises_exc(
+            BadVariantLoadError({True}, 1),
+            lambda: bool_loader(1),
+        )
+        raises_exc(
+            BadVariantLoadError({1}, True),
+            lambda: int_loader(True),
+        )
+
+
+def test_loader_with_bool_and_enums_and_bytes(base_retort):
+    class Enum1(Enum):
+        CASE1 = "a"
+        CASE2 = "b"
+
+    loader = base_retort.get_loader(
+        Literal[True, Enum1.CASE1, b"abc"],
+    )
+
+    assert loader(True) is True
+    assert loader("a") == Enum1.CASE1
+    assert loader("YWJj") == b"abc"
+
+    raises_exc(
+        BadVariantLoadError({True, Enum1.CASE1.value, b"abc"}, "b"),
+        lambda: loader("b"),
+    )
+
+
+@pytest.mark.parametrize("last_case", ["e", True])
+@pytest.mark.parametrize("data", [["a"], {"a": "b"}])
+def test_loader_with_unhashable_data(base_retort, last_case, data):
+    loader = base_retort.get_loader(
+        Literal["a", "b", "c", "d", last_case],
+    )
+
+    raises_exc(
+        BadVariantLoadError({"a", "b", "c", "d", last_case}, data),
+        lambda: loader(data),
+    )
+
+
+def test_loader_with_bytes_and_str_enum(base_retort):
+    class StrEnum1(str, Enum):
+        CASE1 = "a"
+
+    loader = base_retort.get_loader(
+        Literal[b"abc", StrEnum1.CASE1],
+    )
+
+    assert loader("YWJj") == b"abc"
+    assert loader("a") is StrEnum1.CASE1
+
+
 def test_loader_with_enums(base_retort):
     retort = base_retort
 
