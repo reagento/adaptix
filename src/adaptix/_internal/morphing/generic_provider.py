@@ -219,19 +219,23 @@ class LiteralProvider(LoaderProvider, DumperProvider):
 
         return wrapped_loader_with_bytes
 
-    def _get_literal_loader_many(self, *loaders: Loader, basic_loader: Loader) -> Loader:
-        if len(loaders) == 1:
-            return loaders[0]
+    def _get_literal_loader_with_types(
+        self,
+        next_loader: Loader,
+        typed_cases: Sequence[tuple[type, Any]],
+    ) -> Loader:
+        allowed_values_with_types = self._get_allowed_values_collection(typed_cases)
 
-        def wrapped_loader_many(data):
-            for loader in loaders:
-                try:
-                    return loader(data)
-                except LoadError:
-                    pass
-            return basic_loader(data)
+        # since True == 1 and False == 0
+        def literal_loader_sc(data):
+            try:
+                if (type(data), data) in allowed_values_with_types:
+                    return data
+            except TypeError:  # data is not hashable
+                pass
+            return next_loader(data)
 
-        return wrapped_loader_many
+        return literal_loader_sc
 
     def provide_loader(self, mediator: Mediator, request: LoaderRequest) -> Loader:
         norm = try_normalize_type(request.last_loc.type)
@@ -243,7 +247,9 @@ class LiteralProvider(LoaderProvider, DumperProvider):
         allowed_values_repr = self._get_allowed_values_repr(norm.args, mediator, request.loc_stack)
         return mediator.cached_call(
             self._make_loader,
-            cases=norm.args,
+            # True == 1 and False == 0, so literals differing only in this need the types to have distinct cache keys
+            typed_cases=tuple((type(arg), arg) for arg in norm.args),
+            enum_cases=enum_cases,
             bytes_cases=bytes_cases,
             strict_coercion=strict_coercion,
             enum_loaders=enum_loaders,
@@ -254,48 +260,37 @@ class LiteralProvider(LoaderProvider, DumperProvider):
     def _make_loader(
         self,
         *,
-        cases: Sequence[Any],
+        typed_cases: Sequence[tuple[type, Any]],
         strict_coercion: bool,
+        enum_cases: Sequence[Enum],
         enum_loaders: Sequence[Loader],
         allowed_values_repr: Collection[str],
         bytes_cases: Sequence[bytes],
         bytes_loader: Loader[bytes],
     ) -> Loader:
-        if strict_coercion and any(isinstance(arg, bool) or _is_exact_zero_or_one(arg) for arg in cases):
-            allowed_values_with_types = self._get_allowed_values_collection(
-                [(type(el), el) for el in cases],
-            )
+        def add_bytes_and_enums(basic_loader: Loader) -> Loader:
+            if bytes_cases:
+                basic_loader = self._get_literal_loader_with_bytes(basic_loader, bytes_cases, bytes_loader)
+            return self._get_literal_loader_with_enum(basic_loader, enum_loaders, enum_cases)
 
-            # since True == 1 and False == 0
-            def literal_loader_sc(data):
-                if (type(data), data) in allowed_values_with_types:
-                    return data
+        cases = [case for _, case in typed_cases]
+        if strict_coercion and any(isinstance(arg, bool) or _is_exact_zero_or_one(arg) for arg in cases):
+            def bad_variant_loader(data):
                 raise BadVariantLoadError(allowed_values_repr, data)
 
-            return self._get_literal_loader_with_enum(
-                literal_loader_sc,
-                enum_loaders,
-                allowed_values_with_types,
-            )
+            return self._get_literal_loader_with_types(add_bytes_and_enums(bad_variant_loader), typed_cases)
 
         allowed_values = self._get_allowed_values_collection(cases)
 
         def literal_loader(data):
-            if data in allowed_values:
-                return data
+            try:
+                if data in allowed_values:
+                    return data
+            except TypeError:  # data is not hashable
+                pass
             raise BadVariantLoadError(allowed_values_repr, data)
 
-        if bytes_cases and not enum_loaders:
-            return self._get_literal_loader_with_bytes(literal_loader, allowed_values, bytes_loader)
-
-        if not bytes_cases:
-            return self._get_literal_loader_with_enum(literal_loader, enum_loaders, allowed_values)
-
-        return self._get_literal_loader_many(
-            self._get_literal_loader_with_bytes(literal_loader, allowed_values, bytes_loader),
-            self._get_literal_loader_with_enum(literal_loader, enum_loaders, allowed_values),
-            basic_loader=literal_loader,
-        )
+        return add_bytes_and_enums(literal_loader)
 
     def provide_dumper(self, mediator: Mediator, request: DumperRequest) -> Dumper:
         norm = try_normalize_type(request.last_loc.type)
