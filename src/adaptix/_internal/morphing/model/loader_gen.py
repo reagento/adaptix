@@ -493,10 +493,51 @@ class BuiltinModelLoaderGen(ModelLoaderGen):
         )
         state.builder.empty_line()
 
+    def _get_crown_fields(self, crown: InpCrown) -> list[InputField]:
+        if isinstance(crown, InpFieldCrown):
+            return [self._id_to_field[crown.id]]
+        if isinstance(crown, InpDictCrown):
+            return [
+                field
+                for sub_crown in crown.map.values()
+                for field in self._get_crown_fields(sub_crown)
+            ]
+        if isinstance(crown, InpListCrown):
+            return [
+                field
+                for sub_crown in crown.map
+                for field in self._get_crown_fields(sub_crown)
+            ]
+        return []
+
+    def _is_optional_crown(self, crown: InpCrown) -> bool:
+        # A branch that contains only optional fields may be omitted
+        # as a whole, the defaults of its fields are used then
+        fields = self._get_crown_fields(crown)
+        return bool(fields) and all(
+            field.is_optional and not self._is_extra_target(field)
+            for field in fields
+        )
+
+    def _get_optional_crown_defaults(self, state: GenState, crown: InpCrown) -> str:
+        lines = [
+            f"{state.v_field(field)} = {self._get_default_clause_expr(state, field)}"
+            for field in self._get_crown_fields(crown)
+            if not self._is_packed_field(field)
+        ]
+        return "\n".join(lines) if lines else "pass"
+
+    def _get_on_lookup_error(self, state: GenState, crown: InpCrown) -> str | None:
+        # Only a missing dict key means that the branch is omitted,
+        # a missing list item means that the list is truncated
+        if isinstance(state.path[-1], str) and self._is_optional_crown(crown):
+            return self._get_optional_crown_defaults(state, crown)
+        return None
+
     def _get_dict_crown_required_keys(self, crown: InpDictCrown) -> set[str]:
         return {
             key for key, value in crown.map.items()
-            if not (isinstance(value, InpFieldCrown) and self._id_to_field[value.id].is_optional)
+            if not self._is_optional_crown(value)
         }
 
     def _gen_dict_crown(self, state: GenState, crown: InpDictCrown):
@@ -504,7 +545,11 @@ class BuiltinModelLoaderGen(ModelLoaderGen):
         state.namespace.add_constant(state.v_required_keys, self._get_dict_crown_required_keys(crown))
 
         if state.path:
-            self._gen_assignment_from_parent_data(state, assign_to=state.v_data)
+            self._gen_assignment_from_parent_data(
+                state,
+                assign_to=state.v_data,
+                on_lookup_error=self._get_on_lookup_error(state, crown),
+            )
             state.builder.empty_line()
             ctx: AbstractContextManager[Any] = state.builder("else:")
         else:
@@ -549,7 +594,11 @@ class BuiltinModelLoaderGen(ModelLoaderGen):
 
     def _gen_list_crown(self, state: GenState, crown: InpListCrown):
         if state.path:
-            self._gen_assignment_from_parent_data(state, assign_to=state.v_data)
+            self._gen_assignment_from_parent_data(
+                state,
+                assign_to=state.v_data,
+                on_lookup_error=self._get_on_lookup_error(state, crown),
+            )
             state.builder.empty_line()
             ctx: AbstractContextManager[Any] = state.builder("else:")
         else:
