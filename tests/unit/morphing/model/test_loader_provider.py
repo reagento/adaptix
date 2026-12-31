@@ -1118,9 +1118,11 @@ def test_optional_fields_at_nested_dict_crown(debug_ctx, debug_trail, extra_poli
     )
 
     if extra_policy == ExtraCollect():
-        pytest.raises(ValueError, loader_getter).match(
-            "Cannot create loader that collect extra data if InputShape does not take extra data",
-        )
+        with pytest.raises(
+            ValueError,
+            match="Cannot create loader that collect extra data if InputShape does not take extra data",
+        ):
+            loader_getter()
         return
 
     loader = loader_getter()
@@ -1184,9 +1186,11 @@ def test_optional_field_at_nested_list_crown(debug_ctx, debug_trail, extra_polic
     )
 
     if extra_policy == ExtraCollect():
-        pytest.raises(ValueError, loader_getter).match(
-            "Cannot create loader that collect extra data if InputShape does not take extra data",
-        )
+        with pytest.raises(
+            ValueError,
+            match="Cannot create loader that collect extra data if InputShape does not take extra data",
+        ):
+            loader_getter()
         return
 
     loader = loader_getter()
