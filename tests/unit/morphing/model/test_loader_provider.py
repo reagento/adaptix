@@ -1090,6 +1090,129 @@ def test_none_crown_at_list_crown(debug_ctx, debug_trail, extra_policy, trail_se
         )
 
 
+def test_optional_fields_at_nested_dict_crown(debug_ctx, debug_trail, extra_policy, trail_select):
+    loader_getter = make_loader_getter(
+        shape=shape(
+            TestField("a", ParamKind.KW_ONLY, is_required=False, default=DefaultValue(0)),
+            TestField("b", ParamKind.KW_ONLY, is_required=False, default=DefaultValue(1)),
+            TestField("c", ParamKind.KW_ONLY, is_required=True),
+        ),
+        name_layout=InputNameLayout(
+            crown=InpDictCrown(
+                {
+                    "nested": InpDictCrown(
+                        {
+                            "a": InpFieldCrown("a"),
+                            "b": InpFieldCrown("b"),
+                        },
+                        extra_policy=extra_policy,
+                    ),
+                    "c": InpFieldCrown("c"),
+                },
+                extra_policy=extra_policy,
+            ),
+            extra_move=None,
+        ),
+        debug_trail=debug_trail,
+        debug_ctx=debug_ctx,
+    )
+
+    if extra_policy == ExtraCollect():
+        with pytest.raises(
+            ValueError,
+            match="Cannot create loader that collect extra data if InputShape does not take extra data",
+        ):
+            loader_getter()
+        return
+
+    loader = loader_getter()
+    assert loader({"nested": {"a": 10, "b": 20}, "c": 3}) == gauge(a=10, b=20, c=3)
+    assert loader({"nested": {"a": 10}, "c": 3}) == gauge(a=10, b=1, c=3)
+    assert loader({"nested": {}, "c": 3}) == gauge(a=0, b=1, c=3)
+    # The whole nested branch is omitted, so the defaults are used
+    assert loader({"c": 3}) == gauge(a=0, b=1, c=3)
+
+    data = {}
+    raises_exc(
+        trail_select(
+            disable=NoRequiredFieldsLoadError({"c"}, data),
+            first=NoRequiredFieldsLoadError({"c"}, data),
+            all=AggregateLoadError(
+                f"while loading model {Gauge}",
+                [NoRequiredFieldsLoadError({"c"}, data)],
+            ),
+        ),
+        lambda: loader(data),
+    )
+
+    data = {"nested": "this is not a dict", "c": 3}
+    raises_exc(
+        trail_select(
+            disable=TypeLoadError(CollectionsMapping, "this is not a dict"),
+            first=with_trail(TypeLoadError(CollectionsMapping, "this is not a dict"), ["nested"]),
+            all=AggregateLoadError(
+                f"while loading model {Gauge}",
+                [with_trail(TypeLoadError(CollectionsMapping, "this is not a dict"), ["nested"])],
+            ),
+        ),
+        lambda: loader(data),
+    )
+
+
+def test_optional_field_at_nested_list_crown(debug_ctx, debug_trail, extra_policy, trail_select):
+    loader_getter = make_loader_getter(
+        shape=shape(
+            TestField("a", ParamKind.KW_ONLY, is_required=False, default=DefaultValue(0)),
+        ),
+        name_layout=InputNameLayout(
+            crown=InpDictCrown(
+                {
+                    "nested": InpListCrown(
+                        (
+                            InpDictCrown(
+                                {"a": InpFieldCrown("a")},
+                                extra_policy=extra_policy,
+                            ),
+                        ),
+                        extra_policy=extra_policy,
+                    ),
+                },
+                extra_policy=extra_policy,
+            ),
+            extra_move=None,
+        ),
+        debug_trail=debug_trail,
+        debug_ctx=debug_ctx,
+    )
+
+    if extra_policy == ExtraCollect():
+        with pytest.raises(
+            ValueError,
+            match="Cannot create loader that collect extra data if InputShape does not take extra data",
+        ):
+            loader_getter()
+        return
+
+    loader = loader_getter()
+    assert loader({"nested": [{"a": 10}]}) == gauge(a=10)
+    assert loader({"nested": [{}]}) == gauge(a=0)
+    assert loader({}) == gauge(a=0)
+
+    # A present list must still have the expected length
+    data = {"nested": []}
+    raises_exc(
+        trail_select(
+            disable=NoRequiredItemsLoadError(1, data["nested"]),
+            first=with_trail(NoRequiredItemsLoadError(1, data["nested"]), ["nested"]),
+            all=AggregateLoadError(
+                f"while loading model {Gauge}",
+                [with_trail(NoRequiredItemsLoadError(1, data["nested"]), ["nested"])],
+            ),
+        ),
+        lambda: loader(data),
+    )
+
+
 def test_exception_collection(debug_ctx):
     loader_getter = make_loader_getter(
         shape=shape(
